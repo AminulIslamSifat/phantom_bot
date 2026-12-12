@@ -16,8 +16,18 @@
 </div>
 
 <div class="section-header">
-  <span class="section-label">{{ subjects|length }} subject(s)</span>
-  <button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('active')">+ Add Subject</button>
+  <span class="section-label">{{ subjects|length }} subject(s) · settings for cover pages &amp; the bot</span>
+  {% if is_admin %}
+  <span>
+    <form method="POST" action="/teachers/sync-current" style="display:inline"
+          onsubmit="return confirm('Load current CSE 2-2 Section C subjects &amp; teachers? Old-semester subjects become inactive (not deleted).')">
+      <button type="submit" class="btn btn-success">↻ Sync current 2-2 subjects</button>
+    </form>
+    <button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('active')">+ Add Subject</button>
+  </span>
+  {% else %}
+  <a class="btn btn-primary" href="/admin/login">🔐 Admin login to edit</a>
+  {% endif %}
 </div>
 
 {% if subjects %}
@@ -28,18 +38,21 @@
       <div class="card-subject">{{ s.subject }}</div>
       <div class="card-title-text">{{ s.title or '—' }}</div>
       <div class="type-badge type-{{ s.type }}">{{ s.type }}</div>
+      {% if s.active == false %}<div class="type-badge">inactive — old semester, hidden from cover pages</div>{% endif %}
       <div class="teachers-preview">
         👤 T1: {{ s.get('1', {}).get('name', '—') }} &nbsp;·&nbsp;
         👤 T2: {{ s.get('2', {}).get('name', '—') }}
       </div>
     </div>
   </div>
+  {% if is_admin %}
   <div class="card-actions">
     <a href="/teachers/edit/{{ s._id }}" class="btn btn-edit btn-sm">✏️ Edit</a>
     <form method="POST" action="/teachers/delete/{{ s._id }}" style="display:inline" onsubmit="return confirm('Delete this subject and its teacher data?')">
       <button type="submit" class="btn btn-danger btn-sm">🗑 Delete</button>
     </form>
   </div>
+  {% endif %}
 </div>
 {% endfor %}
 {% else %}

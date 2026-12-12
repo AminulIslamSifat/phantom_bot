@@ -23,6 +23,8 @@
   <div class="section-title">Course Info</div>
   <form method="POST">
     <input type="hidden" name="action" value="update_meta">
+    <label>Subject Code</label>
+    <input type="text" name="subject" value="{{ subject.subject }}" placeholder="e.g. CSE 2206">
     <label>Course Title</label>
     <input type="text" name="title" value="{{ subject.title or '' }}" placeholder="e.g. Discrete Mathematics">
     <label>Subject Type</label>
@@ -30,6 +32,11 @@
       <option value="sessional" {% if subject.type == 'sessional' %}selected{% endif %}>Sessional</option>
       <option value="theory" {% if subject.type == 'theory' %}selected{% endif %}>Theory</option>
     </select>
+    <label style="display:flex;gap:.5rem;align-items:center;margin-top:.8rem">
+      <input type="checkbox" name="active" style="width:auto"
+             {% if subject.active != false %}checked{% endif %}>
+      Active — show on cover pages &amp; in the bot (uncheck for old-semester subjects)
+    </label>
     <div style="margin-top:1rem">
       <button type="submit" class="btn btn-save">Save Course Info</button>
     </div>

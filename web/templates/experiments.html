@@ -17,7 +17,8 @@
 
 <div class="section-header">
   <span class="section-label">{{ subjects|length }} subject(s)</span>
-  <button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('active')">+ Add Subject</button>
+  {% if is_admin %}<button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('active')">+ Add Subject</button>
+  {% else %}<a class="btn btn-primary" href="/admin/login">🔐 Admin login to edit</a>{% endif %}
 </div>
 
 {% if subjects %}
@@ -28,16 +29,19 @@
       <div class="card-subject">{{ s.subject }}</div>
       <div class="card-meta" style="margin-top:.3rem">
         <span class="type-badge type-{{ s.type }}">{{ s.type }}</span>
+        {% if s.active == false %}<span class="type-badge">inactive — old semester</span>{% endif %}
       </div>
       <div class="exp-count">{{ s.experiments|length }} experiment(s) stored</div>
     </div>
   </div>
+  {% if is_admin %}
   <div class="card-actions">
     <a href="/experiments/edit/{{ s._id }}" class="btn btn-edit btn-sm">✏️ Edit</a>
     <form method="POST" action="/experiments/delete/{{ s._id }}" style="display:inline" onsubmit="return confirm('Delete subject and all its experiments?')">
       <button type="submit" class="btn btn-danger btn-sm">🗑 Delete</button>
     </form>
   </div>
+  {% endif %}
 </div>
 {% endfor %}
 {% else %}

@@ -44,7 +44,16 @@ BASE_DIR = Path(__file__).parent
 MONGODB_USERNAME     = os.environ.get("MONGODB_USERNAME", "")
 MONGODB_USER_PASSWORD = os.environ.get("MONGODB_USER_PASSWORD", "")
 
-client       = MongoClient(f"mongodb+srv://{quote_plus(MONGODB_USERNAME)}:{quote_plus(MONGODB_USER_PASSWORD)}@cluster0.5ckeilq.mongodb.net/?appName=Cluster0")
+if MONGODB_USERNAME and MONGODB_USER_PASSWORD:
+    client = MongoClient(
+        f"mongodb+srv://{quote_plus(MONGODB_USERNAME)}:{quote_plus(MONGODB_USER_PASSWORD)}"
+        "@cluster0.5ckeilq.mongodb.net/?appName=Cluster0",
+        serverSelectionTimeoutMS=5000)
+else:
+    # No credentials (local dev): importing must not crash. Queries fail
+    # fast and pages that can fall back (cover page) do.
+    print("[web] MongoDB credentials missing — database features unavailable")
+    client = MongoClient("mongodb://127.0.0.1:27017", serverSelectionTimeoutMS=1500)
 schedule_db  = client["schedule"]
 phantom_db   = client["phantom_bot_db"]
 
@@ -141,6 +150,23 @@ def create_app(url_prefix: str = "") -> Flask:
             return response
     app.secret_key = os.environ.get("SECRET_KEY", "ruet-cse-change-this-secret")
 
+    def require_admin():
+        """None if logged in, else a response. Settings edits are admin-only;
+        viewing subjects/teachers/experiments stays public."""
+        if _is_admin_logged_in(app):
+            return None
+        if request.path.endswith("/save") or request.is_json:
+            return jsonify({"error": "Admin login required"}), 401
+        return redirect(url_for("admin_login"))
+
+    def _settings_changed():
+        clear_home_stats_cache()
+        try:
+            from web.cover import clear_cover_cache
+            clear_cover_cache()
+        except Exception:
+            pass
+
 
     # ────────────────────────────────────────────────────────────────────────
     # Homepage
@@ -162,7 +188,10 @@ def create_app(url_prefix: str = "") -> Flask:
             try:
                 return coll.estimated_document_count()
             except Exception:
-                return coll.count_documents({})
+                try:
+                    return coll.count_documents({})
+                except Exception:
+                    return 0  # DB down: home page still renders
 
         jobs = [(t, False) for t in SCHEDULE_TYPES] + [("subject_teachers", True), ("subject_experiments", True)]
         with ThreadPoolExecutor(max_workers=6) as executor:
@@ -209,6 +238,8 @@ def create_app(url_prefix: str = "") -> Flask:
 
     @app.route("/routine/save", methods=["POST"])
     def routine_save():
+        denied = require_admin()
+        if denied: return denied
         payload = request.get_json(silent=True) or {}
         week = payload.get("week")
         data = payload.get("data")
@@ -288,6 +319,8 @@ def create_app(url_prefix: str = "") -> Flask:
 
     @app.route("/schedule/add", methods=["POST"])
     def schedule_add():
+        denied = require_admin()
+        if denied: return denied
         stype = request.form.get("type", "").strip()
         if stype not in SCHEDULE_TYPES:
             return "Invalid type", 400
@@ -325,6 +358,8 @@ def create_app(url_prefix: str = "") -> Flask:
         if not doc:
             return "Not found", 404
         if request.method == "POST":
+            denied = require_admin()
+            if denied: return denied
             update = {
                 "subject": request.form.get("subject", "").strip(),
                 "teacher": request.form.get("teacher", "").strip(),
@@ -344,6 +379,8 @@ def create_app(url_prefix: str = "") -> Flask:
 
     @app.route("/schedule/delete/<stype>/<oid>", methods=["POST"])
     def schedule_delete(stype, oid):
+        denied = require_admin()
+        if denied: return denied
         stype = _resolve_stype(stype) or stype
         if stype not in SCHEDULE_TYPES:
             return "Invalid type", 400
@@ -363,10 +400,12 @@ def create_app(url_prefix: str = "") -> Flask:
         docs = list(phantom_db["subject_experiments"].find())
         for d in docs:
             d["_id"] = str(d["_id"])
-        return render_template("experiments.html", subjects=docs)
+        return render_template("experiments.html", subjects=docs, is_admin=_is_admin_logged_in(app))
 
     @app.route("/experiments/add", methods=["POST"])
     def add_experiment_subject():
+        denied = require_admin()
+        if denied: return denied
         subject = request.form.get("subject", "").strip()
         if not subject:
             return "Subject name is required", 400
@@ -375,11 +414,13 @@ def create_app(url_prefix: str = "") -> Flask:
             phantom_db["subject_experiments"].insert_one({
                 "subject": subject, "normalized": norm, "experiments": {}
             })
-            clear_home_stats_cache()
+            _settings_changed()
         return redirect(url_for("experiments"))
 
     @app.route("/experiments/edit/<oid>", methods=["GET", "POST"])
     def edit_experiment_subject(oid):
+        denied = require_admin()
+        if denied: return denied
         try:
             oid_obj = ObjectId(oid)
         except bson.errors.InvalidId:
@@ -415,6 +456,8 @@ def create_app(url_prefix: str = "") -> Flask:
 
     @app.route("/experiments/delete/<oid>", methods=["POST"])
     def delete_experiment_subject(oid):
+        denied = require_admin()
+        if denied: return denied
         try:
             phantom_db["subject_experiments"].delete_one({"_id": ObjectId(oid)})
             clear_home_stats_cache()
@@ -431,10 +474,24 @@ def create_app(url_prefix: str = "") -> Flask:
         docs = list(phantom_db["subject_teachers"].find())
         for d in docs:
             d["_id"] = str(d["_id"])
-        return render_template("teachers.html", subjects=docs)
+        return render_template("teachers.html", subjects=docs, is_admin=_is_admin_logged_in(app))
+
+    @app.route("/teachers/sync-current", methods=["POST"])
+    def sync_current_teachers():
+        """Admin: replace the active subject list with the current
+        semester (coverpage/current_subjects.json); old subjects are
+        marked inactive, not deleted."""
+        denied = require_admin()
+        if denied: return denied
+        from coverpage.sync_subjects import sync_current_subjects
+        result = sync_current_subjects(phantom_db, force=True)
+        _settings_changed()
+        return redirect(url_for("teachers"))
 
     @app.route("/teachers/add", methods=["POST"])
     def add_teacher_subject():
+        denied = require_admin()
+        if denied: return denied
         subject = request.form.get("subject", "").strip()
         title   = request.form.get("title", "").strip()
         stype   = request.form.get("type", "sessional").strip()
@@ -446,11 +503,13 @@ def create_app(url_prefix: str = "") -> Flask:
                 "subject": subject, "normalized": norm, "title": title,
                 "type": stype, "1": {}, "2": {}
             })
-            clear_home_stats_cache()
+            _settings_changed()
         return redirect(url_for("teachers"))
 
     @app.route("/teachers/edit/<oid>", methods=["GET", "POST"])
     def edit_teacher_subject(oid):
+        denied = require_admin()
+        if denied: return denied
         try:
             oid_obj = ObjectId(oid)
         except bson.errors.InvalidId:
@@ -461,10 +520,19 @@ def create_app(url_prefix: str = "") -> Flask:
         if request.method == "POST":
             action = request.form.get("action")
             if action == "update_meta":
+                new_code = request.form.get("subject", "").strip() or doc.get("subject", "")
+                clash = phantom_db["subject_teachers"].find_one(
+                    {"normalized": normalize(new_code), "_id": {"$ne": oid_obj}})
+                if clash:
+                    return f"Subject {new_code} already exists", 400
                 phantom_db["subject_teachers"].update_one({"_id": oid_obj}, {"$set": {
+                    "subject": new_code,
+                    "normalized": normalize(new_code),
                     "title": request.form.get("title", "").strip(),
                     "type":  request.form.get("type", "sessional"),
+                    "active": request.form.get("active") == "on",
                 }})
+                _settings_changed()
             elif action == "update_teacher":
                 key = request.form.get("key", "1")
                 if key in ("1", "2"):
@@ -474,12 +542,15 @@ def create_app(url_prefix: str = "") -> Flask:
                         "department":  request.form.get("department", "").strip(),
                         "dept_short":  request.form.get("dept_short", "").strip(),
                     }}})
+                _settings_changed()
             return redirect(url_for("edit_teacher_subject", oid=oid))
         doc["_id"] = str(doc["_id"])
         return render_template("edit_teacher.html", subject=doc)
 
     @app.route("/teachers/delete/<oid>", methods=["POST"])
     def delete_teacher_subject(oid):
+        denied = require_admin()
+        if denied: return denied
         try:
             phantom_db["subject_teachers"].delete_one({"_id": ObjectId(oid)})
             clear_home_stats_cache()
@@ -595,5 +666,11 @@ def create_app(url_prefix: str = "") -> Flask:
             return jsonify({"error": "Roll required"}), 400
         phantom_db["admin"].delete_one({"roll": roll})
         return jsonify({"ok": True, "roll": roll, "status": "user"})
+
+    # ────────────────────────────────────────────────────────────────────────
+    # Cover Page section (/cover) — designs + Phantom subject/teacher data
+    # ────────────────────────────────────────────────────────────────────────
+    from web.cover import register_cover_routes
+    register_cover_routes(app, phantom_db)
 
     return app

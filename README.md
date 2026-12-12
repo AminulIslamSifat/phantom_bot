@@ -234,6 +234,18 @@ Generates RUET-standard PDF lab report / assignment cover pages on demand.
 4. **Date entry** — tap a quick-select button from history or type `dd-mm-yyyy, dd-mm-yyyy`
 5. **PDF generation** — sent to user, deleted from disk, logged to MongoDB
 
+**Website cover section** (`/panel/cover`): the full cover studio in the
+browser — 54 designs with live preview, Lab No. / Experiment No. switch,
+student profile saved on-device (name/roll/section/session auto-fill),
+last-cover repeat + next-experiment shortcut, experiment picker, B/W
+print mode, PDF/PNG download and Android share sheet. Subjects, teachers
+and experiment titles come from the same MongoDB collections as the bot;
+edit them in Settings (`/panel/teachers`, `/panel/experiments`,
+admin login required for edits) and both update. Current-semester
+subjects live in `coverpage/current_subjects.json`; on startup (and via
+the Settings sync button) they are upserted as active and old-semester
+subjects are marked inactive, not deleted.
+
 ---
 
 ## ☁️ Deployment

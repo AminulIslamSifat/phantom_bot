@@ -208,6 +208,13 @@ def load_subject_teachers() -> None:
     """Load subject_teachers from MongoDB and cache to .data/subject_teachers.json."""
     os.makedirs(".data/", exist_ok=True)
     try:
+        # One-time-per-version sync to the current semester's subjects;
+        # old-semester subjects become inactive instead of showing up.
+        try:
+            from coverpage.sync_subjects import sync_current_subjects
+            print(f"[db] subject sync: {sync_current_subjects(db)}")
+        except Exception as e:
+            print(f"[db] subject sync skipped: {e}")
         col = db["subject_teachers"]
         # If collection is empty, seed it from local file
         if col.count_documents({}) == 0:
@@ -233,6 +240,8 @@ def load_subject_teachers() -> None:
         # Read all documents and write to .data/subject_teachers.json
         data = {}
         for doc in col.find():
+            if doc.get("active") is False:
+                continue  # old semester: kept in Settings, off cover pages
             subject = doc["subject"]
             data[subject] = {
                 "title": doc.get("title", ""),

@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="RUET cover page maker — pick a subject and design, fill your details, download an A4 lab report or assignment cover as PDF or PNG.">
+<meta name="theme-color" content="#0d0c0a">
+<link rel="icon" href="static/cover/thumbs/v50.jpg">
+<title>RUET Cover Page Studio</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='cover/cover.css') }}">
+<script>try{var t=localStorage.getItem("cover-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <h1>RUET Cover Page Studio</h1>
+      <p>Pick a subject, add your details, download an A4 cover. 54 designs, free, no sign-up. <span id="semester-label"></span></p>
+    </div>
+    <div class="top-actions">
+      <a class="ghost-btn" href="/">← Home</a>
+      <a class="ghost-btn" href="/teachers">⚙ Subjects &amp; teachers</a>
+      <details class="menu">
+        <summary class="ghost-btn">⋯ More</summary>
+        <div class="menu-items">
+          <a class="ghost-btn" href="/experiments">⚙ Experiments settings</a>
+          <button type="button" class="ghost-btn" id="share-btn">Copy share link</button>
+          <button type="button" class="ghost-btn" id="theme-btn" aria-label="Toggle light or dark theme">Theme</button>
+          <button type="button" class="ghost-btn danger" id="reset-btn">Reset cover</button>
+        </div>
+      </details>
+    </div>
+  </header>
+
+  <div class="layout">
+    <main class="steps">
+      <section class="step" aria-labelledby="h-profile">
+        <div class="step-head"><span class="step-num">★</span><h2 id="h-profile">My profile</h2>
+          <span class="summary" id="sum-profile">Not saved yet</span></div>
+        <div class="profile-chip" id="profile-chip" hidden>
+          <span id="profile-chip-text"></span>
+          <button type="button" class="ghost-btn" id="profile-change">Change</button>
+        </div>
+        <div id="profile-form">
+        <p class="hint" style="margin:0 0 12px">Save once on this device — name, roll, section and session fill themselves on every cover after that.</p>
+        <div class="grid2 profile-grid">
+          <div class="span2"><label class="f" for="profile-name">Full name</label>
+            <input class="inp" id="profile-name" placeholder="Your full name" autocomplete="name"></div>
+          <div><label class="f" for="profile-roll">Roll</label>
+            <input class="inp" id="profile-roll" placeholder="e.g. 2403123" inputmode="numeric" autocomplete="off"></div>
+          <div><label class="f" for="profile-section">Section</label>
+            <input class="inp" id="profile-section" placeholder="e.g. C" autocomplete="off"></div>
+          <div><label class="f" for="profile-session">Session</label>
+            <input class="inp" id="profile-session" placeholder="e.g. 2024–2025" autocomplete="off"></div>
+          <div><label class="f" for="profile-group">Group (optional)</label>
+            <input class="inp" id="profile-group" placeholder="e.g. 07" autocomplete="off"></div>
+          <div class="span2">
+            <label class="f" for="profile-select">Saved profiles</label>
+            <select class="inp" id="profile-select"></select>
+          </div>
+        </div>
+        <div class="profile-actions">
+          <button type="button" class="btn-pdf" id="profile-save">Save &amp; use profile</button>
+          <button type="button" class="ghost-btn" id="profile-new">New profile</button>
+          <button type="button" class="ghost-btn danger" id="profile-delete">Delete</button>
+        </div>
+        </div>
+      </section>
+
+      <section class="step" aria-labelledby="h-step1">
+        <div class="step-head"><span class="step-num">1</span><h2 id="h-step1">Subject</h2>
+          <span class="summary" id="sum1">None picked yet</span></div>
+        <div class="last-cover" id="last-cover" hidden>
+          <div class="info"><div class="t" id="last-cover-title"></div>
+          <div class="s" id="last-cover-sub"></div></div>
+          <button type="button" class="ghost-btn" id="last-use">Use again</button>
+          <button type="button" class="btn-pdf" id="last-next">Next +1</button>
+          <div class="last-quick">
+            <div><label class="f" for="last-number">Next No.</label>
+              <input class="inp" id="last-number" inputmode="numeric"></div>
+            <div class="grow"><label class="f" for="last-title">Title</label>
+              <input class="inp" id="last-title" placeholder="Experiment title"></div>
+            <div><label class="f" for="last-date">Submission</label>
+              <input class="inp" id="last-date" type="date"></div>
+            <button type="button" class="btn-pdf" id="last-pdf">Make PDF</button>
+          </div>
+        </div>
+        <div class="seg" role="group" aria-label="Cover type">
+          <button type="button" id="type-assignment" aria-pressed="false">Assignment</button>
+          <button type="button" id="type-lab" aria-pressed="true">Lab Report</button>
+        </div>
+        <div class="subjects" id="subjects"></div>
+        <div class="custom-box" id="custom-box" hidden>
+          <div class="grid2">
+            <div><label class="f" for="custom-code">Course code</label>
+              <input class="inp" id="custom-code" placeholder="e.g. CSE 3201" autocomplete="off"></div>
+            <div><label class="f" for="custom-title">Course title</label>
+              <input class="inp" id="custom-title" placeholder="e.g. Compiler Design" autocomplete="off"></div>
+          </div>
+        </div>
+        <p class="hint">Subjects and teachers come from Phantom Bot settings — edit them there and this page (and the bot) update. Any other course works through “Custom subject”.</p>
+      </section>
+
+      <section class="step" aria-labelledby="h-step2" id="step-teacher">
+        <div class="step-head"><span class="step-num">2</span><h2 id="h-step2">Teacher</h2>
+          <span class="summary" id="sum2">Not set</span></div>
+        <div class="chooser" id="teacher-chooser" hidden></div>
+        <label class="f" for="teacher-search">Search all RUET teachers</label>
+        <input class="inp" id="teacher-search" placeholder="Type a teacher name or department…"
+               autocomplete="off" aria-describedby="teacher-search-hint">
+        <p class="hint" id="teacher-search-hint" hidden></p>
+        <div class="results" id="teacher-results"></div>
+        <div class="grid2" style="margin-top:14px">
+          <div><label class="f" for="teacher-name">Teacher name</label>
+            <input class="inp" id="teacher-name" placeholder="Submitted to…" autocomplete="off"></div>
+          <div><label class="f" for="teacher-details">Designation &amp; department (one line each)</label>
+            <textarea class="inp" id="teacher-details" rows="3"
+              placeholder="Assistant Professor&#10;Department of CSE, RUET"></textarea></div>
+        </div>
+      </section>
+
+      <section class="step" aria-labelledby="h-step3">
+        <div class="step-head"><span class="step-num">3</span><h2 id="h-step3">Details</h2>
+          <span class="summary" id="sum3">No title yet</span></div>
+        <label class="f" for="title" id="title-label">Experiment title</label>
+        <textarea class="inp" id="title" rows="2"
+          placeholder="One line per row, exactly as it should print"></textarea>
+        <div id="exp-picker" hidden>
+          <p class="hint" style="margin:10px 0 6px">From Phantom Bot’s experiment list — tap one to fill number &amp; title:</p>
+          <div class="chips" id="exp-chips"></div>
+        </div>
+        <div class="grid2" style="margin-top:12px">
+          <div>
+            <label class="f" for="number" id="number-label">Experiment No.</label>
+            <div class="stepper">
+              <button type="button" class="ghost-btn" id="number-minus" aria-label="Decrease number">−</button>
+              <input class="inp" id="number" inputmode="numeric" placeholder="e.g. 1" autocomplete="off">
+              <button type="button" class="ghost-btn" id="number-plus" aria-label="Increase number">+</button>
+            </div>
+            <div class="seg number-label-seg" id="number-label-toggle" role="group"
+                 aria-label="Number label printed on the cover">
+              <button type="button" id="label-lab" aria-pressed="false">Lab No.</button>
+              <button type="button" id="label-experiment" aria-pressed="true">Experiment No.</button>
+            </div>
+            <p class="hint" id="number-hint">Printed as “LAB REPORT — EXPERIMENT NO. 1”.</p>
+          </div>
+          <div>
+            <div id="exp-wrap"><label class="f" for="exp-date">Date of experiment
+              <button type="button" class="today-btn" id="exp-today">Today</button></label>
+              <input class="inp" id="exp-date" type="date"></div>
+            <label class="f" for="sub-date" style="margin-top:12px">Date of submission
+              <button type="button" class="today-btn" id="sub-today">Today</button></label>
+            <input class="inp" id="sub-date" type="date">
+          </div>
+        </div>
+        <div class="grid2" style="margin-top:14px">
+          <div><label class="f" for="student-name">Your name</label>
+            <input class="inp" id="student-name" placeholder="Your full name" autocomplete="name"></div>
+          <div><label class="f" for="student-details">Your details (one line each)</label>
+            <textarea class="inp" id="student-details" rows="3"></textarea></div>
+        </div>
+        <p class="hint">Your details are remembered on this device only — nothing is uploaded or stored on the server.</p>
+      </section>
+
+      <section class="step" aria-labelledby="h-step4">
+        <div class="step-head"><span class="step-num">4</span><h2 id="h-step4">Design</h2>
+          <span class="summary" id="sum4"></span></div>
+        <div class="gallery-tools">
+          <div class="grow">
+            <label class="f" for="gallery-search">Search designs</label>
+            <input class="inp" id="gallery-search" placeholder="Search v50, gate, floral…" autocomplete="off">
+          </div>
+          <button type="button" class="ghost-btn shuffle" id="shuffle-btn">Shuffle</button>
+        </div>
+        <div class="chips" role="group" aria-label="Filter designs" id="gallery-chips"></div>
+        <p class="hint" id="gallery-count" aria-live="polite"></p>
+        <div class="gallery" id="gallery"></div>
+        <button type="button" class="wide-btn" id="gallery-more" hidden></button>
+      </section>
+
+      <details class="more">
+        <summary>More fields — department, motto, labels</summary>
+        <div class="body">
+          <div class="grid2">
+            <div><label class="f" for="m-course-code">Course code</label>
+              <input class="inp" id="m-course-code" autocomplete="off"></div>
+            <div><label class="f" for="m-course-name">Course name</label>
+              <input class="inp" id="m-course-name" autocomplete="off"></div>
+          </div>
+          <div><label class="f" for="m-department">Department</label>
+            <input class="inp" id="m-department" autocomplete="off"></div>
+          <div class="grid2">
+            <div><label class="f" for="m-university">University (one line each)</label>
+              <textarea class="inp" id="m-university" rows="2"></textarea></div>
+            <div><label class="f" for="m-motto">Motto</label>
+              <input class="inp" id="m-motto" autocomplete="off"></div>
+          </div>
+          <div class="grid2">
+            <div><label class="f" for="m-by-label">“Submitted by” heading</label>
+              <input class="inp" id="m-by-label" autocomplete="off"></div>
+            <div><label class="f" for="m-to-label">“Submitted to” heading</label>
+              <input class="inp" id="m-to-label" autocomplete="off"></div>
+          </div>
+        </div>
+      </details>
+    </main>
+
+    <aside class="preview-col">
+      <section class="preview-panel" aria-labelledby="h-preview">
+        <div class="step-head"><span class="step-num">5</span><h2 id="h-preview">Preview</h2>
+          <span class="summary" id="sum5"></span></div>
+        <div class="preview-frame" id="preview-frame">
+          <img id="preview-img" src="static/cover/thumbs/v50.jpg" alt="Cover preview">
+          <span class="preview-tag" id="preview-tag">Sample text</span>
+          <span class="preview-loading" id="preview-loading" hidden>Rendering…</span>
+          <button type="button" class="open" id="preview-open" aria-label="Open full-screen preview"></button>
+        </div>
+        <div class="preview-nav">
+          <button type="button" class="ghost-btn" id="prev-design">← Prev design</button>
+          <button type="button" class="ghost-btn" id="next-design">Next design →</button>
+        </div>
+        <p class="status-line" id="status-line" aria-live="polite"></p>
+        <div class="warnbox" id="warnbox" hidden>
+          <p>Check before printing:</p><ul id="warn-list"></ul>
+        </div>
+        <div class="dl-row">
+          <button type="button" class="btn-pdf" id="dl-pdf">Download PDF</button>
+          <button type="button" class="btn-png" id="dl-png">PNG</button>
+        </div>
+        <label class="bw-toggle"><input type="checkbox" id="bw-toggle">
+          Black &amp; white (cheaper printing)</label>
+        <div class="dl-row">
+          <button type="button" class="btn-png" id="share-file-btn">Share PDF…</button>
+          <span class="hint" style="align-self:center">Draft auto-saved on this device.</span>
+        </div>
+        <p class="hint">A4, 300 dpi. PDF is the print-ready one.</p>
+      </section>
+    </aside>
+  </div>
+
+  <footer class="foot">
+    <p>Part of Phantom Bot. Covers render on the server; your details stay in your browser.</p>
+  </footer>
+</div>
+
+<div class="bottombar" id="bottombar">
+  <button type="button" class="mini" id="mini-open" aria-label="Open full-screen preview">
+    <img id="mini-img" src="static/cover/thumbs/v50.jpg" alt="">
+  </button>
+  <div class="info">
+    <div class="t" id="bb-title">RUET gate · v50</div>
+    <div class="s" id="bb-status">Pick a subject to start</div>
+  </div>
+  <button type="button" class="btn-png" id="bb-png">PNG</button>
+  <button type="button" class="btn-pdf" id="bb-pdf">PDF</button>
+</div>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-label="Full-screen cover preview">
+  <div class="bar"><span class="t" id="modal-title">Preview</span>
+    <button type="button" class="close" id="modal-close" aria-label="Close preview">✕</button></div>
+  <div class="scroll">
+    <img class="cover" id="modal-img" src="static/cover/thumbs/v50.jpg" alt="Cover preview, full screen">
+    <div class="foot">
+      <div class="warnbox" id="modal-warnbox" hidden>
+        <p>Check before printing:</p><ul id="modal-warn-list"></ul>
+      </div>
+      <div class="dl-row">
+        <button type="button" class="btn-pdf" id="modal-pdf">Download PDF</button>
+        <button type="button" class="btn-png" id="modal-png">PNG</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="{{ url_for('static', filename='cover/cover.js') }}" defer></script>
+</body>
+</html>

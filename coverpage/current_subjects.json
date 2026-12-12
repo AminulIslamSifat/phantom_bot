@@ -1,0 +1,153 @@
+{
+  "version": "cse-2-2-section-c-2026",
+  "label": "CSE 2-2, Section C (2026)",
+  "subjects": [
+    {
+      "subject": "CSE 2200",
+      "title": "Technical Writing and Presentation Sessional",
+      "type": "sessional",
+      "teachers": [
+        {
+          "name": "Prof. Dr. Md. Nazrul Islam Mondal",
+          "designation": "Professor",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        }
+      ]
+    },
+    {
+      "subject": "CSE 2201",
+      "title": "Algorithm Analysis and Design",
+      "type": "theory",
+      "teachers": [
+        {
+          "name": "Md. Mazharul Islam",
+          "designation": "Lecturer",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        },
+        {
+          "name": "Khaled Zinnurine",
+          "designation": "Lecturer",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        }
+      ]
+    },
+    {
+      "subject": "CSE 2202",
+      "title": "Algorithm Analysis and Design Sessional",
+      "type": "sessional",
+      "teachers": [
+        {
+          "name": "Md. Mazharul Islam",
+          "designation": "Lecturer",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        },
+        {
+          "name": "Khaled Zinnurine",
+          "designation": "Lecturer",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        }
+      ]
+    },
+    {
+      "subject": "CSE 2203",
+      "title": "Numerical Methods",
+      "type": "theory",
+      "teachers": [
+        {
+          "name": "Emrana Kabir Hashi",
+          "designation": "Assistant Professor",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        }
+      ]
+    },
+    {
+      "subject": "CSE 2204",
+      "title": "Numerical Methods Sessional",
+      "type": "sessional",
+      "teachers": [
+        {
+          "name": "Emrana Kabir Hashi",
+          "designation": "Assistant Professor",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        }
+      ]
+    },
+    {
+      "subject": "CSE 2205",
+      "title": "Microprocessors, Microcontrollers and Assembly Language",
+      "type": "theory",
+      "teachers": [
+        {
+          "name": "Sadia Zaman Mishu",
+          "designation": "Assistant Professor",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        },
+        {
+          "name": "Md. Sozib Hossain",
+          "designation": "Assistant Professor",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        }
+      ]
+    },
+    {
+      "subject": "CSE 2206",
+      "title": "Microprocessors, Microcontrollers and Assembly Language Sessional",
+      "type": "sessional",
+      "teachers": [
+        {
+          "name": "Sadia Zaman Mishu",
+          "designation": "Assistant Professor",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        },
+        {
+          "name": "Md. Sozib Hossain",
+          "designation": "Assistant Professor",
+          "department": "Computer Science & Engineering",
+          "dept_short": "CSE"
+        }
+      ]
+    },
+    {
+      "subject": "Math 2213",
+      "title": "Complex Variable, Partial Differential Equation and Harmonic Analysis",
+      "type": "theory",
+      "teachers": [
+        {
+          "name": "Dr. Md. Bellal Hossain",
+          "designation": "Professor",
+          "department": "Mathematics",
+          "dept_short": "MATH"
+        }
+      ]
+    },
+    {
+      "subject": "HUM 2213",
+      "title": "Industrial Management and Accountancy",
+      "type": "theory",
+      "teachers": [
+        {
+          "name": "Shoaib Islam",
+          "designation": "Assistant Professor",
+          "department": "Humanities",
+          "dept_short": "HUM"
+        },
+        {
+          "name": "Md. Abu Bokar Siddique",
+          "designation": "Professor",
+          "department": "Humanities",
+          "dept_short": "HUM"
+        }
+      ]
+    }
+  ]
+}
