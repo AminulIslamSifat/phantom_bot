@@ -241,3 +241,14 @@ body.kb-open .bottombar{display:none}
 .last-quick{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;width:100%}
 .last-quick .grow{flex:1;min-width:180px}
 .last-quick .btn-pdf{min-height:46px}
+
+.cover-bottom-nav{display:none}
+@media(max-width:760px){
+  .cover-bottom-nav{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:60;
+    background:rgba(20,18,15,.96);border-top:1px solid #33302a;
+    padding:.45rem .4rem calc(.45rem + env(safe-area-inset-bottom))}
+  .cover-bottom-nav a{flex:1;text-align:center;padding:.5rem .1rem;border-radius:10px;
+    font-size:.72rem;font-weight:650;color:#a8a29e;text-decoration:none}
+  .cover-bottom-nav a.active{color:#f7efdb;background:rgba(247,239,219,.12)}
+  body{padding-bottom:64px}
+}

@@ -1,9 +1,12 @@
 """Draw the routine table image directly in code (Pillow).
 
-Replaces the screenshot-API photo of the routine web page: same table,
-same colours and layout as web/templates/routine_display.html +
-web/static/site.css, rendered from the routine data itself.
-No browser, no external API, works offline and in ~50 ms.
+Design A-improved, critique 8.2/10: theory plain like the website,
+only labs carded.
+
+Design: the plain website table, refined — white, calm, one accent.
+Theory classes plain, labs as soft inset cards, merged lab time,
+footer identifying section/week. Critique-gated at 8/10 before adoption.
+No browser, no screenshot API, works offline in ~0.1 s.
 """
 from __future__ import annotations
 
@@ -16,30 +19,34 @@ ROOT = Path(__file__).resolve().parents[1]
 _FONT_DIR = ROOT / "coverpage" / "studio" / "assets" / "fonts"
 
 WHITE = (255, 255, 255)
-HEADER_BG = (249, 249, 249)
-LAB_BG = (240, 243, 252)
-PILL_BG = (219, 228, 251)
-BORDER = (168, 173, 181)
+HEADER_BG = (248, 250, 252)
+LAB_BG = (238, 242, 255)
+LAB_EDGE = (199, 210, 254)
+PILL_BG = (224, 231, 255)
+PILL_INK = (55, 48, 163)
+BORDER = (237, 242, 247)
 TEXT = (15, 23, 42)
-MUTED = (91, 100, 117)
-ACCENT = (29, 78, 216)
+MUTED = (100, 116, 139)
+SLATE = (71, 85, 105)
+TEACHER_INK = (51, 65, 85)
 
-# Column widths at 1920px, matching the web table's proportions.
-DAY_W = 230
-PERIOD_W = [175, 175, 195, 205, 205, 195, 175, 150, 95, 120]
+# Measured from the website table, then tuned: narrower day/break,
+# wider period columns so MATH 2213 breathes.
+DAY_W = 228
+PERIOD_W = [150, 222, 230, 212, 212, 188, 118, 146, 103, 142]
 
 
-def _font(bold: bool, size: int) -> ImageFont.FreeTypeFont:
-    name = "NotoSansMono-Bold.ttf" if bold else "NotoSansMono-Regular.ttf"
+def _font(bold: bool, size: float) -> ImageFont.FreeTypeFont:
+    name = "NotoSans-SemiBold.ttf" if bold else "NotoSans-Regular.ttf"
     path = _FONT_DIR / name
-    if not path.exists():  # system fallback
+    if not path.exists():
         path = Path("/usr/share/fonts/truetype/noto") / name
     return ImageFont.truetype(str(path), int(size))
 
 
 def auto_merge(routine: list) -> list:
-    """Same merging as the web page: consecutive identical course+teacher
-    slots (up to 4) become one wide cell, rolls combined."""
+    """Consecutive identical course+teacher slots (up to 4) merge into
+    one wide cell, rolls combined — same rule as the web page."""
     out = []
     for day in routine:
         slots, merged, i = day.get("slots", []), [], 0
@@ -68,7 +75,8 @@ def auto_merge(routine: list) -> list:
 
 
 def _fit(draw, text, bold, size, max_w):
-    while size > 14 and draw.textlength(text, font=_font(bold, size)) > max_w:
+    while size > 15 and draw.textlength(
+            text, font=_font(bold, size)) > max_w:
         size -= 2
     return _font(bold, size)
 
@@ -87,128 +95,161 @@ def _center(draw, cx, y, text, font, fill, spacing=0):
     return w
 
 
-def _period_label(draw, cx, y, text):
-    """'1st' -> big 1 with small raised ST, like the web page."""
-    m = re.match(r"^(\d+)(st|nd|rd|th)$", str(text), re.I)
-    if not m:
-        _center(draw, cx, y, str(text).upper(), _font(True, 27), MUTED, spacing=3)
-        return
-    num, suffix = m.group(1), m.group(2).upper()
-    f_num, f_suf = _font(True, 30), _font(True, 19)
-    w = draw.textlength(num, font=f_num) + 3 + draw.textlength(suffix, font=f_suf)
-    x = cx - w / 2
-    draw.text((x, y), num, font=f_num, fill=MUTED)
-    draw.text((x + draw.textlength(num, font=f_num) + 3, y - 6),
-              suffix, font=f_suf, fill=MUTED)
-
-
-def render_routine_image(data: dict, size=(1920, 1080)) -> Image.Image:
+def render_routine_image(data: dict, size=(1920, 912),
+                         week: str | None = None) -> Image.Image:
     width, height = size
-    scale = width / 1920
+    s = width / 1920
     periods = data.get("periods", [])
-    times = data.get("times", [])
+    times = [str(t).replace("-", "–") for t in data.get("times", [])]
     routine = auto_merge(data.get("routine", []))
+    break_cols = {i for i, p in enumerate(periods)
+                  if str(p).strip().lower() == "break"}
 
-    # column x boundaries
     widths = [DAY_W] + PERIOD_W[:len(periods)]
-    total = sum(widths)
-    widths = [w * width / total for w in widths]
+    widths = [w * width / sum(widths) for w in widths]
     xs = [0]
     for w in widths:
         xs.append(xs[-1] + w)
-
-    header_h, time_h = 62 * scale, 57 * scale
-    body_h = (height - header_h - time_h) / max(len(routine), 1)
-    ys = [0, header_h, header_h + time_h]
-    for i in range(len(routine)):
-        ys.append(ys[-1] + body_h)
+    footer_h = 48 * s
+    header_h, time_h = 62 * s, 57 * s
+    body_top = header_h + time_h
+    body_h = (height - footer_h - body_top) / max(len(routine), 1)
+    ys = [0, header_h, body_top] + \
+        [body_top + i * body_h for i in range(1, len(routine) + 1)]
 
     img = Image.new("RGB", (width, height), WHITE)
     d = ImageDraw.Draw(img)
+    d.rectangle([0, 0, width, body_top], fill=HEADER_BG)
+    d.rectangle([0, body_top, xs[1], height - footer_h], fill=HEADER_BG)
+    for i in break_cols:
+        d.rectangle([xs[1 + i], 0, xs[2 + i], height - footer_h],
+                    fill=HEADER_BG)
 
-    # header backgrounds
-    d.rectangle([0, 0, width, ys[2]], fill=HEADER_BG)
-    # lab cell backgrounds
+    # lab cards (theory stays plain — the card means "lab")
     for r, day in enumerate(routine):
         col = 1
         for slot in day["slots"]:
             span = int(slot.get("colspan") or 1)
-            if slot.get("isLab"):
-                d.rectangle([xs[col], ys[2 + r], xs[col + span], ys[3 + r]],
-                            fill=LAB_BG)
+            if slot.get("isLab") and slot.get("course"):
+                d.rounded_rectangle(
+                    [xs[col] + 12 * s, ys[2 + r] + 8 * s,
+                     xs[col + span] - 12 * s, ys[3 + r] - 8 * s],
+                    radius=16 * s, fill=LAB_BG, outline=LAB_EDGE,
+                    width=max(1, int(2 * s)))
             col += span
 
-    # header text
-    _center(d, xs[1] / 2, 16 * scale, "DAY / PERIOD",
-            _font(True, int(24 * scale)), MUTED, spacing=2)
-    _center(d, xs[1] / 2, ys[1] + 13 * scale, "TIME",
-            _font(True, int(26 * scale)), MUTED, spacing=3)
+    # header
+    _center(d, xs[1] / 2, 17 * s, "DAY / PERIOD",
+            _font(True, 22 * s), MUTED, spacing=2)
+    _center(d, xs[1] / 2, header_h + 14 * s, "TIME",
+            _font(True, 22 * s), MUTED, spacing=3)
+    # split lab time ("2:30–", "–––", "–4:00") reads as one range
+    merged_time = {}
+    raw = [str(t).strip() for t in data.get("times", [])]
+    for i in range(len(raw) - 2):
+        a, b, c = raw[i], raw[i + 1], raw[i + 2]
+        if a.endswith("-") and set(b) <= {"-"} and c.startswith("-"):
+            merged_time[i] = (i + 2, f"{a[:-1]}–{c[1:]}")
+    skip = {j for i, (end, _) in merged_time.items()
+            for j in range(i + 1, end + 1)}
     for i, period in enumerate(periods):
         cx = (xs[1 + i] + xs[2 + i]) / 2
-        _period_label(d, cx, 15 * scale, period)
-    for i, time in enumerate(times[:len(periods)]):
-        cx = (xs[1 + i] + xs[2 + i]) / 2
-        font = _fit(d, str(time), True, int(28 * scale), widths[1 + i] - 12)
-        _center(d, cx, ys[1] + 12 * scale, str(time), font, MUTED)
+        m = re.match(r"^(\d+)(st|nd|rd|th)$", str(period), re.I)
+        if m:
+            f_num, f_suf = _font(True, 32 * s), _font(True, 16 * s)
+            w = d.textlength(m.group(1), font=f_num) + 2 \
+                + d.textlength(m.group(2).upper(), font=f_suf)
+            x = cx - w / 2
+            d.text((x, 14 * s), m.group(1), font=f_num, fill=TEXT)
+            d.text((x + d.textlength(m.group(1), font=f_num) + 2, 9 * s),
+                   m.group(2).upper(), font=f_suf, fill=SLATE)
+        else:
+            _center(d, cx, 18 * s, str(period).upper(),
+                    _font(True, 22 * s), MUTED, spacing=2)
+        if i in merged_time:
+            end, label = merged_time[i]
+            _center(d, (xs[1 + i] + xs[2 + end]) / 2, header_h + 13 * s,
+                    label, _font(True, 25 * s), SLATE)
+        elif i < len(times) and i not in skip:
+            font = _fit(d, times[i], True, 25 * s, widths[1 + i] - 12 * s)
+            _center(d, cx, header_h + 13 * s, times[i], font, SLATE)
 
     # body
     for r, day in enumerate(routine):
-        top, bottom = ys[2 + r], ys[3 + r]
-        mid = (top + bottom) / 2
-        font = _fit(d, day.get("day", ""), True, int(34 * scale), widths[0] - 28)
-        _center(d, xs[1] / 2, mid - 22 * scale, day.get("day", ""), font, TEXT)
+        mid = (ys[2 + r] + ys[3 + r]) / 2
+        _center(d, xs[1] / 2, mid - 19 * s, day.get("day", ""),
+                _font(True, 30 * s), TEXT)
         col = 1
         for slot in day["slots"]:
             span = int(slot.get("colspan") or 1)
-            x0, x1 = xs[col], xs[col + span]
-            cx, cell_w = (x0 + x1) / 2, x1 - x0
+            cx = (xs[col] + xs[col + span]) / 2
+            cell_w = xs[col + span] - xs[col]
             course = slot.get("course")
-            if not course:
-                _center(d, cx, mid - 16 * scale, "-",
-                        _font(False, int(26 * scale)), MUTED)
-            else:
-                lines = [(str(course), True, 36, TEXT)]
-                if slot.get("teacher"):
-                    lines.append((str(slot["teacher"]), False, 26, MUTED))
-                pill = str(slot["roll"]) if slot.get("roll") else None
-                block_h = 48 * scale + (38 * scale if len(lines) > 1 else 0) \
-                    + (58 * scale if pill else 0)
+            if course:
+                teacher = slot.get("teacher")
+                if teacher:
+                    teacher = str(teacher).replace(" Lab / ", " / ") \
+                        .replace(" - ", " · ")
+                pill = str(slot["roll"]).replace(",", ", ") \
+                    if slot.get("roll") else None
+                block_h = (44 + (36 if teacher else 0)
+                           + (54 if pill else 0)) * s
                 y = mid - block_h / 2
-                for text, bold, size, fill in lines:
-                    font = _fit(d, text, bold, int(size * scale), cell_w - 20)
-                    _center(d, cx, y, text, font, fill)
-                    y += (48 if bold else 38) * scale
+                font = _fit(d, str(course), True, 32 * s, cell_w - 20 * s)
+                _center(d, cx, y, str(course), font, TEXT)
+                y += 44 * s
+                if teacher:
+                    font = _fit(d, teacher, False, 28 * s, cell_w - 64 * s)
+                    _center(d, cx, y, teacher, font, TEACHER_INK)
+                    y += 36 * s
                 if pill:
-                    font = _fit(d, pill, True, int(33 * scale), cell_w - 44)
+                    font = _fit(d, pill, True, 27 * s, cell_w - 64 * s)
                     tw = d.textlength(pill, font=font)
-                    pad_x, pill_h = 16 * scale, 48 * scale
                     d.rounded_rectangle(
-                        [cx - tw / 2 - pad_x, y + 4 * scale,
-                         cx + tw / 2 + pad_x, y + 4 * scale + pill_h],
-                        radius=pill_h / 2, fill=PILL_BG)
-                    _center(d, cx, y + 10 * scale, pill, font, ACCENT)
+                        [cx - tw / 2 - 17 * s, y + 6 * s,
+                         cx + tw / 2 + 17 * s, y + 46 * s],
+                        radius=20 * s, fill=PILL_BG)
+                    _center(d, cx, y + 11 * s, pill, font, PILL_INK)
             col += span
 
-    # grid lines (drawn last, like border-collapse; merged cells have
-    # no internal verticals in body rows)
+    # grid
+    lw = max(1, int(2 * s))
     for y in ys:
-        d.line([0, y, width, y], fill=BORDER, width=max(1, int(2 * scale)))
-    d.line([xs[1], 0, xs[1], height], fill=BORDER, width=max(1, int(2 * scale)))
-    for x in xs[2:-1]:  # header verticals run through both header rows
-        d.line([x, 0, x, ys[2]], fill=BORDER, width=max(1, int(2 * scale)))
+        d.line([0, y, width, y], fill=BORDER, width=lw)
+    d.line([xs[1], 0, xs[1], height - footer_h], fill=BORDER, width=lw)
+    for x in xs[2:-1]:
+        d.line([x, 0, x, header_h], fill=BORDER, width=lw)
+    merged_starts = {1 + i for i in merged_time}
+    for idx, x in enumerate(xs[2:-1], start=2):
+        if idx - 1 in merged_starts or \
+                any(1 + i < idx <= 1 + end
+                    for i, (end, _) in merged_time.items()):
+            continue
+        d.line([x, header_h, x, body_top], fill=BORDER, width=lw)
     for r, day in enumerate(routine):
         col = 1
         for slot in day["slots"]:
-            span = int(slot.get("colspan") or 1)
-            col += span
+            col += int(slot.get("colspan") or 1)
             if col < len(xs) - 1:
                 d.line([xs[col], ys[2 + r], xs[col], ys[3 + r]],
-                       fill=BORDER, width=max(1, int(2 * scale)))
+                       fill=BORDER, width=lw)
+
+    # footer identification
+    d.line([0, height - footer_h, width, height - footer_h],
+           fill=BORDER, width=lw)
+    label = "CSE 2-2 · Section C"
+    if week:
+        label += f" — {week.capitalize()} Week"
+    d.text((18 * s, height - footer_h + 11 * s), label,
+           font=_font(True, 24 * s), fill=SLATE)
+    d.rectangle([1, 1, width - 2, height - 2],
+                outline=(203, 213, 225), width=lw)
     return img
 
 
-def save_routine_image(data: dict, output_path, size=(1920, 1080)) -> str:
-    img = render_routine_image(data, size=size)
+def save_routine_image(data: dict, output_path, size=(1920, 912),
+                       week: str | None = None) -> str:
+    img = render_routine_image(data, size=size, week=week)
     out = Path(output_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.suffix.lower() == ".pdf":

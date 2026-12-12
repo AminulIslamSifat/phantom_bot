@@ -106,20 +106,74 @@ def _routine_path(week: str) -> Path:
 
 
 def _load_routine(week: str) -> dict:
+    """Canonical routine data — editor, pages, bot and image all read
+    this exact shape (coverpage.routine_data.normalize_routine)."""
+    from coverpage.routine_data import normalize_routine
+    raw = None
     try:
         doc = phantom_db["routine"].find_one({"_id": f"{week}_week"})
         if doc:
-            doc.pop("_id", None)
-            doc.pop("updated_at", None)
-            doc.pop("week", None)
-            return doc
+            raw = {k: doc.get(k) for k in ("periods", "times", "routine")}
     except Exception as e:
         print(f"[_load_routine] MongoDB fetch error: {e}")
+    if not raw or not raw.get("routine"):
+        p = _routine_path(week)
+        if p.exists():
+            raw = json.loads(p.read_text(encoding="utf-8"))
+    if not raw:
+        return {"periods": [], "times": [], "routine": []}
+    try:
+        return normalize_routine(raw)
+    except ValueError:
+        return raw
 
-    p = _routine_path(week)
-    if p.exists():
-        return json.loads(p.read_text(encoding="utf-8"))
-    return {"periods": [], "times": [], "routine": []}
+
+def _current_week() -> str:
+    """Odd/even this week — same calibration the bot uses."""
+    try:
+        doc = phantom_db["routine_week_selector"].find_one(
+            {"id": "routine_week_selector"}) or {}
+        selector = doc.get("week", "odd")
+    except Exception:
+        selector = "odd"
+    from datetime import date as _date
+    calibration = _date(2026, 7, 9) if selector == "even" else _date(2026, 7, 2)
+    weeks = (_date.today() - calibration).days // 7
+    is_even = weeks % 2 == 0
+    return "even" if is_even else "odd"
+
+
+def _today_context() -> dict:
+    from datetime import date as _date
+    week = _current_week()
+    data = _load_routine(week)
+    today_name = _date.today().strftime("%A")
+    classes = []
+    for day in data.get("routine", []):
+        if day.get("day") != today_name:
+            continue
+        idx = 0
+        for slot in day.get("slots", []):
+            span = slot.get("colspan") or 1
+            if slot.get("course"):
+                time = (data["times"][idx]
+                        if idx < len(data["times"]) else "")
+                if span > 1 and idx + span - 1 < len(data["times"]):
+                    a = time.rstrip("-")
+                    b = data["times"][idx + span - 1].lstrip("-")
+                    if a and b:
+                        time = f"{a}–{b}"
+                classes.append({
+                    "course": slot["course"],
+                    "teacher": slot.get("teacher", ""),
+                    "roll": slot.get("roll", ""),
+                    "time": time,
+                    "lab": bool(slot.get("isLab")),
+                })
+            idx += span
+    return {"week": week, "day": today_name,
+            "date": _date.today().strftime("%a, %d %b"),
+            "classes": classes}
 
 
 def create_app(url_prefix: str = "") -> Flask:
@@ -149,6 +203,31 @@ def create_app(url_prefix: str = "") -> Flask:
                 response.set_data(data)
             return response
     app.secret_key = os.environ.get("SECRET_KEY", "ruet-cse-change-this-secret")
+
+    @app.template_filter("nice_date")
+    def _nice_date(value):
+        try:
+            d = datetime.strptime(str(value).strip(), "%Y-%m-%d").date()
+        except (ValueError, AttributeError):
+            return value or ""
+        delta = (d - date.today()).days
+        rel = ("today" if delta == 0 else "tomorrow" if delta == 1
+               else f"in {delta} days" if delta > 1
+               else f"{-delta} days ago")
+        return f"{d.strftime('%a, %d %b')} · {rel}"
+
+    @app.context_processor
+    def _inject():
+        path = request.path
+        page = ("home" if path in ("/", "/panel", "/panel/")
+                else "routine" if "/routine" in path
+                else "cover" if "/cover" in path
+                else "schedule" if "/schedule" in path
+                else "teachers" if "/teachers" in path
+                else "experiments" if "/experiments" in path
+                else "login" if path.endswith("/admin/login")
+                else "admin" if "/admin" in path else "")
+        return {"is_admin": _is_admin_logged_in(app), "page": page}
 
     def require_admin():
         """None if logged in, else a response. Settings edits are admin-only;
@@ -181,6 +260,7 @@ def create_app(url_prefix: str = "") -> Flask:
                 schedule_count=cached["schedule_count"],
                 teachers_count=cached["teachers_count"],
                 experiments_count=cached["experiments_count"],
+                today=_today_context(),
             )
 
         def get_count(coll_name_or_type, is_phantom=False):
@@ -213,6 +293,7 @@ def create_app(url_prefix: str = "") -> Flask:
             schedule_count=schedule_count,
             teachers_count=teachers_count,
             experiments_count=experiments_count,
+            today=_today_context(),
         )
 
     # ────────────────────────────────────────────────────────────────────────
@@ -229,20 +310,25 @@ def create_app(url_prefix: str = "") -> Flask:
     @app.route("/routine/<week>.png")
     @app.route("/routine/<week>.pdf")
     def routine_image(week):
-        """Routine table drawn in code (Pillow) — no browser screenshot."""
+        """Routine image drawn in code, regenerated ONLY when the
+        routine content changed; otherwise the cached file is served."""
         if week not in ("odd", "even"):
             return "Not found", 404
-        import io as _io
-        from coverpage.routine_image import render_routine_image
-        img = render_routine_image(_load_routine(week))
-        buf = _io.BytesIO()
-        if request.path.endswith(".pdf"):
-            img.save(buf, "PDF", resolution=150.0)
-            mimetype = "application/pdf"
-        else:
-            img.save(buf, "PNG")
-            mimetype = "image/png"
-        return Response(buf.getvalue(), mimetype=mimetype)
+        from coverpage.routine_cache import ensure_routine_image
+        from coverpage.routine_data import routine_hash
+        data = _load_routine(week)
+        ext = "pdf" if request.path.endswith(".pdf") else "png"
+        cache = Path(".data/routine_cache") / f"routine_{week}_week.{ext}"
+        path, _ = ensure_routine_image(week, data, cache)
+        etag = routine_hash(data)
+        if request.headers.get("If-None-Match") == etag:
+            return Response(status=304)
+        resp = Response(Path(path).read_bytes(),
+                        mimetype="application/pdf" if ext == "pdf"
+                        else "image/png")
+        resp.headers["ETag"] = etag
+        resp.headers["Cache-Control"] = "public, max-age=300"
+        return resp
 
     @app.route("/routine/data/<week>.json")
     def routine_data(week):
@@ -252,6 +338,8 @@ def create_app(url_prefix: str = "") -> Flask:
 
     @app.route("/routine/editor")
     def routine_editor():
+        denied = require_admin()
+        if denied: return denied
         return render_template("routine_editor.html", url_prefix=url_prefix or "")
 
     @app.route("/routine/save", methods=["POST"])
@@ -265,14 +353,24 @@ def create_app(url_prefix: str = "") -> Flask:
         if week not in ("odd", "even") or not data:
             return jsonify({"error": "Invalid payload"}), 400
 
+        from coverpage.routine_data import normalize_routine, routine_hash
         try:
-            _routine_path(week).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-            phantom_db["routine"].update_one(
-                {"_id": f"{week}_week"},
-                {"$set": {**data, "week": week, "updated_at": datetime.now(timezone.utc)}},
-                upsert=True,
-            )
-            return jsonify({"ok": True})
+            data = normalize_routine(data)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        try:
+            changed = routine_hash(_load_routine(week)) != routine_hash(data)
+            if changed:
+                _routine_path(week).write_text(
+                    json.dumps(data, indent=2, ensure_ascii=False),
+                    encoding="utf-8")
+                phantom_db["routine"].update_one(
+                    {"_id": f"{week}_week"},
+                    {"$set": {**data, "week": week,
+                              "updated_at": datetime.now(timezone.utc)}},
+                    upsert=True,
+                )
+            return jsonify({"ok": True, "changed": changed, "data": data})
         except Exception as e:
             return jsonify({"error": str(e)}), 500
 
@@ -430,7 +528,9 @@ def create_app(url_prefix: str = "") -> Flask:
         norm = normalize(subject)
         if not phantom_db["subject_experiments"].find_one({"normalized": norm}):
             phantom_db["subject_experiments"].insert_one({
-                "subject": subject, "normalized": norm, "experiments": {}
+                "subject": subject, "normalized": norm,
+                "type": request.form.get("type", "sessional"),
+                "experiments": {}
             })
             _settings_changed()
         return redirect(url_for("experiments"))
@@ -453,7 +553,10 @@ def create_app(url_prefix: str = "") -> Flask:
                 exp_title = request.form.get("exp_title", "").strip()
                 if exp_no and exp_title:
                     experiments_data = doc.get("experiments", {})
-                    experiments_data[exp_no] = exp_title
+                    experiments_data[exp_no] = {
+                        "title": exp_title,
+                        "type": request.form.get("exp_type", "Lab Report"),
+                    }
                     phantom_db["subject_experiments"].update_one({"_id": oid_obj},
                         {"$set": {"experiments": experiments_data}})
             elif action == "delete_exp":
@@ -467,7 +570,9 @@ def create_app(url_prefix: str = "") -> Flask:
             return redirect(url_for("edit_experiment_subject", oid=oid))
         doc["_id"] = str(doc["_id"])
         experiments_sorted = dict(sorted(
-            doc.get("experiments", {}).items(),
+            ((no, detail if isinstance(detail, dict)
+              else {"title": str(detail), "type": "Lab Report"})
+             for no, detail in doc.get("experiments", {}).items()),
             key=lambda x: int(x[0]) if x[0].isdigit() else 9999
         ))
         return render_template("edit_experiment.html", subject=doc, experiments=experiments_sorted)

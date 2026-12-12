@@ -1,102 +1,85 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Edit {{ subject.subject }} Experiments</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-  <div class="wide">
-
-<div class="top-nav">
-  <a href="/experiments" class="back">← Back</a>
+{% extends "base.html" %}
+{% block title %}Experiments for {{ subject.subject }} — Phantom<div class="card" style="border-color:#fecaca;margin-top:1rem">
+  <h2 style="font-size:1.05rem;margin-bottom:.4rem">Delete this subject</h2>
+  <p style="color:var(--muted);font-size:.9rem;margin-bottom:.9rem">
+    Removes the subject and all its experiment titles.</p>
+  <form method="POST" action="/experiments/delete/{{ subject._id }}"
+    onsubmit="return confirm('Delete {{ subject.subject }} and all its titles?')">
+    <button class="btn danger" type="submit">Delete subject</button>
+  </form>
+</div>
+{% endblock %}
+{% block wrap_class %}wrap-narrow<div class="card" style="border-color:#fecaca;margin-top:1rem">
+  <h2 style="font-size:1.05rem;margin-bottom:.4rem">Delete this subject</h2>
+  <p style="color:var(--muted);font-size:.9rem;margin-bottom:.9rem">
+    Removes the subject and all its experiment titles.</p>
+  <form method="POST" action="/experiments/delete/{{ subject._id }}"
+    onsubmit="return confirm('Delete {{ subject.subject }} and all its titles?')">
+    <button class="btn danger" type="submit">Delete subject</button>
+  </form>
+</div>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p><a href="/experiments">← Back to experiments</a></p>
+  <h1 style="margin-top:.5rem">{{ subject.subject }}</h1>
+  <p>Titles students pick from when making a cover page.</p>
 </div>
 
-<div style="margin-bottom:1.5rem">
-  <div class="page-title">{{ subject.subject }}</div>
-  <div class="page-sub">Editing experiments &amp; metadata</div>
-</div>
-
-<!-- Meta section -->
-<div class="section">
-  <div class="section-title">Subject Metadata</div>
+<div class="card" style="margin-bottom:1rem">
+  <h2 style="font-size:1.05rem;margin-bottom:.8rem">Add a title</h2>
   <form method="POST">
-    <input type="hidden" name="action" value="update_meta">
-    <label>Subject Type</label>
-    <select name="type">
-      <option value="sessional" {% if subject.type == 'sessional' %}selected{% endif %}>Sessional</option>
-      <option value="theory" {% if subject.type == 'theory' %}selected{% endif %}>Theory</option>
-    </select>
-    <div style="margin-top:1rem">
-      <button type="submit" class="btn btn-save">Save Metadata</button>
+    <input type="hidden" name="action" value="add_exp">
+    <div class="form-2">
+      <div><label>Number</label>
+      <input type="number" name="exp_no" min="1" required placeholder="e.g. 3"></div>
+      <div><label>Kind</label>
+      <select name="exp_type">
+        <option value="Lab Report">Lab report</option>
+        <option value="Assignment">Assignment</option>
+        <option value="Project">Project</option>
+      </select></div>
+    </div>
+    <label>Title</label>
+    <input type="text" name="exp_title" required placeholder="e.g. Study of 8086 addressing modes">
+    <div class="actions" style="margin-top:1.1rem">
+      <button class="btn primary" type="submit">Add title</button>
     </div>
   </form>
 </div>
 
-<!-- Experiments section -->
-<div class="section">
-  <div class="section-title">Experiments / Assignments</div>
-
-  {% if experiments %}
-  <div class="table-scroll">
-  <table class="exp-table">
-    <thead>
-      <tr>
-        <th>No.</th>
-        <th>Title</th>
-        <th>Type</th>
-        <th></th>
-      </tr>
-    </thead>
-    <tbody>
-    {% for no, exp in experiments.items() %}
-    <tr>
-      <td class="exp-no">{{ no }}</td>
-      <td>{{ exp.title }}</td>
-      <td>
-        <span class="exp-type-badge {% if exp.type == 'Lab Report' %}lab{% elif exp.type == 'Assignment' %}assignment{% else %}project{% endif %}">
-          {{ exp.type }}
-        </span>
-      </td>
-      <td style="text-align:right">
-        <form method="POST" style="display:inline" onsubmit="return confirm('Delete Exp {{ no }}?')">
-          <input type="hidden" name="action" value="delete_exp">
-          <input type="hidden" name="exp_no" value="{{ no }}">
-          <button type="submit" class="btn btn-danger btn-sm">🗑</button>
-        </form>
-      </td>
-    </tr>
-    {% endfor %}
-    </tbody>
-  </table>
-  </div>
-  {% else %}
-  <div class="empty-row">No experiments added yet.</div>
-  {% endif %}
-
-  <!-- Add experiment -->
-  <div class="add-exp-form">
-    <div class="section-title" style="margin-bottom:.6rem">Add Experiment</div>
-    <form method="POST">
-      <input type="hidden" name="action" value="add_exp">
-      <label>Exp No.</label>
-      <input type="text" name="exp_no" placeholder="e.g. 1" style="max-width:90px;display:inline-block">
-      <label>Title</label>
-      <input type="text" name="exp_title" placeholder="Experiment or assignment title" required>
-      <label>Type</label>
-      <select name="exp_type">
-        <option value="Lab Report">Lab Report</option>
-        <option value="Assignment">Assignment</option>
-        <option value="Project">Project</option>
-      </select>
-      <div style="margin-top:.85rem">
-        <button type="submit" class="btn btn-primary">+ Add</button>
-      </div>
-    </form>
-  </div>
+{% if experiments %}
+<div class="table-scroll">
+<table>
+  <thead><tr><th>No.</th><th>Title</th><th>Kind</th><th></th></tr></thead>
+  <tbody>
+  {% for no, exp in experiments.items() %}
+  <tr>
+    <td><strong>{{ no }}</strong></td>
+    <td>{{ exp.title }}</td>
+    <td><span class="badge {% if exp.type=='Lab Report' %}indigo{% elif exp.type=='Assignment' %}gold{% endif %}">{{ exp.type }}</span></td>
+    <td style="text-align:right">
+      <form method="POST" onsubmit="return confirm('Delete title {{ no }}?')">
+        <input type="hidden" name="action" value="delete_exp">
+        <input type="hidden" name="exp_no" value="{{ no }}">
+        <button class="btn sm danger" type="submit">Delete</button>
+      </form>
+    </td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
 </div>
-
-  </div>
-</body>
-</html>
+{% else %}
+<div class="empty"><span class="big">🧪</span>No titles yet. Add the first one above.</div>
+{% endif %}
+<div class="card" style="border-color:#fecaca;margin-top:1rem">
+  <h2 style="font-size:1.05rem;margin-bottom:.4rem">Delete this subject</h2>
+  <p style="color:var(--muted);font-size:.9rem;margin-bottom:.9rem">
+    Removes the subject and all its experiment titles.</p>
+  <form method="POST" action="/experiments/delete/{{ subject._id }}"
+    onsubmit="return confirm('Delete {{ subject.subject }} and all its titles?')">
+    <button class="btn danger" type="submit">Delete subject</button>
+  </form>
+</div>
+{% endblock %}

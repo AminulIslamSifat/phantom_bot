@@ -1,36 +1,80 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Routine Editor — RUET CSE</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-  <div class="shell">
-
-    <div class="topbar">
-      <a href="/" class="back">← Home</a>
-      <h1>Routine Editor</h1>
-      <select id="weekSelect" style="width:auto;flex:0 0 auto">
-        <option value="odd">Odd week</option>
-        <option value="even">Even week</option>
-      </select>
-      <button class="btn btn-ghost" id="reloadBtn">↺ Reload</button>
-      <button class="btn btn-ghost" id="addDayBtn">+ Day</button>
-      <button class="btn btn-primary" id="saveBtn">💾 Save</button>
-    </div>
-
-    <div id="dayList"></div>
-
-    <div class="save-bar">
-      <span class="status" id="statusMsg">Ready.</span>
-    </div>
-
+{% extends "base.html" %}
+{% block title %}Routine editor — Phantom{% endblock %}
+{% block content %}
+<div class="page-head head-row">
+  <div>
+    <h1>Routine editor</h1>
+    <p>Tap any period to edit its class. Saving updates the routine pages and the bot — the routine image regenerates only if something actually changed.</p>
   </div>
+  <div class="week-switch" role="tablist" aria-label="Week">
+    <button id="weekOdd" class="active" type="button">Odd week</button>
+    <button id="weekEven" type="button">Even week</button>
+  </div>
+</div>
 
-  <div id="toast"></div>
-  <script>window.URL_PREFIX = "{{ url_prefix }}";</script>
-  <script src="{{ url_for('static', filename='js/editor.js') }}"></script>
-</body>
-</html>
+<p class="hint" id="topStatus" style="margin-bottom:.7rem">Loading…</p>
+<div class="toolbar">
+  <a class="btn sm" id="viewLink" href="/routine/odd" target="_blank" rel="noopener">View routine page ↗</a>
+  <a class="btn sm" id="pngLink" href="/routine/odd.png" target="_blank" rel="noopener">View image ↗</a>
+  <button class="btn sm" id="reloadBtn" type="button">↺ Discard &amp; reload</button>
+  <button class="btn sm" id="addDayBtn" type="button">+ Add day</button>
+</div>
+
+<details class="panel" id="periodsPanel">
+  <summary>Periods &amp; times <span class="hint" id="periodsSummary" style="float:right"></span></summary>
+  <div class="body">
+    <p class="hint" style="margin-bottom:.8rem">The columns of the routine. A lab that runs 7th–9th is one class with duration 3 — its time shows merged automatically.</p>
+    <div class="periods-editor" id="periodsEditor"></div>
+    <div class="actions" style="margin-top:.9rem">
+      <button class="btn sm" id="addPeriodBtn" type="button">+ Add period</button>
+      <button class="btn sm danger" id="removePeriodBtn" type="button">Remove last period</button>
+    </div>
+  </div>
+</details>
+
+<nav class="day-jump" id="dayJump" aria-label="Jump to day"></nav>
+<div id="dayList"><div class="spinner"></div></div>
+
+<div class="save-bar" id="saveBar" hidden>
+  <span class="status" id="statusMsg">Loading…</span>
+  <span class="actions">
+    <button class="btn" id="discardBtn" type="button">Discard</button>
+    <button class="btn primary" id="saveBtn" type="button">Save routine</button>
+  </span>
+</div>
+<p class="hint" id="cleanStatus" style="margin-top:1rem">Loading…</p>
+
+<div class="modal" id="cellModal" role="dialog" aria-label="Edit class">
+  <div class="modal-box">
+    <h2 id="cellTitle">Edit class</h2>
+    <p class="hint" id="cellWhen"></p>
+    <label>Course</label>
+    <input type="text" id="fCourse" placeholder="e.g. CSE 2206 — leave empty for a free period">
+    <label>Teacher / room</label>
+    <input type="text" id="fTeacher" placeholder="e.g. SSM / HPCL Lab">
+    <label>Roll group</label>
+    <input type="text" id="fRoll" placeholder="e.g. 121-150 — labs only, optional">
+    <label>Duration</label>
+    <select id="fSpan">
+      <option value="1">1 period</option>
+      <option value="2">2 periods</option>
+      <option value="3">3 periods (typical lab)</option>
+      <option value="4">4 periods</option>
+    </select>
+    <label class="check">
+      <input type="checkbox" id="fLab">
+      <span>Lab class — highlighted on the routine</span>
+    </label>
+    <div class="actions" style="margin-top:1.3rem">
+      <button class="btn primary" id="cellSave" type="button" style="flex:1">Done</button>
+      <button class="btn" id="cellCopy" type="button">Copy to next free period</button>
+      <button class="btn danger" id="cellClear" type="button">Clear period</button>
+      <button class="btn" type="button" onclick="closeModal('cellModal')">Cancel</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>window.URL_PREFIX="{{ url_prefix }}";</script>
+<script src="{{ url_for('static', filename='js/editor.js') }}"></script>
+{% endblock %}

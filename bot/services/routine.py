@@ -13,8 +13,7 @@ from config import (
     routine_week_selector_path,
     user_data_path
 )
-from bot.scripts.web_screenshot import take_web_screenshot
-from coverpage.routine_image import save_routine_image
+from coverpage.routine_cache import ensure_routine_image
 from bot.services.storage import get_routine_week
 from bot.services.database import update_mongodb_data, db
 from telegram.ext import ContextTypes
@@ -79,23 +78,20 @@ def update_routine() -> None:
     try:
         print("Routine Update started...")
         os.makedirs("resources/routine", exist_ok=True)
-        for week, url, path in (
-            ("odd", ROUTINE_URL_ODD_WEEK, routine_path_odd_week),
-            ("even", ROUTINE_URL_EVEN_WEEK, routine_path_even_week),
+        for week, path in (
+            ("odd", routine_path_odd_week),
+            ("even", routine_path_even_week),
         ):
-            # Draw the table in code from the routine data — no browser,
-            # no screenshot API. Screenshot only if rendering fails.
-            try:
-                doc = db["routine"].find_one({"_id": f"{week}_week"}) or {}
-                data = {k: doc.get(k) for k in ("periods", "times", "routine")}
-                if not data["routine"]:
-                    with open(f"web/routine_{week}_week.json") as f:
-                        data = json.load(f)
-                save_routine_image(data, path)
-            except Exception as e:
-                print(f"Code render failed for {week} routine ({e}); "
-                      "falling back to screenshot API.")
-                take_web_screenshot(url, output_path=path)
+            # Drawn in code from the routine data. Regenerated ONLY
+            # when that week's routine content actually changed.
+            doc = db["routine"].find_one({"_id": f"{week}_week"}) or {}
+            data = {k: doc.get(k) for k in ("periods", "times", "routine")}
+            if not data["routine"]:
+                with open(f"web/routine_{week}_week.json") as f:
+                    data = json.load(f)
+            _, regenerated = ensure_routine_image(week, data, path)
+            print(f"{week} routine image "
+                  f"{'regenerated (changed)' if regenerated else 'unchanged, kept'}")
         _save_last_sync_time(_latest_routine_updated_at() or _utc_now())
         print("Routine Updated.")
     except Exception as e:

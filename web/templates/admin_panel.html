@@ -1,207 +1,105 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Panel — RUET CSE</title>
-  <link rel="stylesheet" href="/static/style.css">
-<style>
-/* ── Loading spinner ── */
-.loading-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: .75rem;
-  padding: 3rem 0;
-  color: var(--muted);
-  font-size: .85rem;
-}
-.spinner {
-  width: 36px;
-  height: 36px;
-  border: 3px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin .7s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-</style>
-</head>
-<body>
-  <div class="shell">
-    <div class="topbar">
-      <h1>🛡️ Admin Panel</h1>
-      <a href="{{ url_prefix }}/admin/logout" class="btn btn-danger btn-sm">Logout</a>
-      <a href="{{ url_prefix }}/" class="btn btn-ghost btn-sm">← Home</a>
+{% extends "base.html" %}
+{% block title %}Users & admins — Phantom{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>Users &amp; admins</h1>
+  <p>Everyone who uses the Phantom bot. Admins can run bot admin commands.</p>
+</div>
+
+<div class="toolbar">
+  <div class="search"><input type="search" id="searchInput" placeholder="Search by roll, name or user ID…" aria-label="Search users"></div>
+  <span class="filters">
+  <button class="chip active" data-filter="all">All</button>
+  <button class="chip" data-filter="admin">Admins</button>
+  <button class="chip" data-filter="user">Users</button>
+  </span>
+</div>
+<p class="hint" id="userCount" style="margin-bottom:.8rem"></p>
+
+<div id="loadingState"><div class="spinner"></div>
+<p style="text-align:center;color:var(--muted)">Loading users…</p></div>
+<div class="list" id="userList"></div>
+<div class="empty hidden" id="emptyState"><span class="big">👥</span>No users match.</div>
+
+<div class="modal" id="confirmModal" role="dialog" aria-label="Confirm">
+  <div class="modal-box">
+    <h2 id="confirmTitle">Confirm</h2>
+    <p id="confirmMsg" style="color:var(--muted);margin:.5rem 0 1.2rem"></p>
+    <div class="actions">
+      <button class="btn primary" id="confirmYes" style="flex:1">Confirm</button>
+      <button class="btn" id="confirmNo">Cancel</button>
     </div>
-
-    <div class="controls">
-      <input type="text" id="searchInput" class="search-input" placeholder="Search by roll, name or user ID…">
-      <button class="filter-btn active" data-filter="all">All</button>
-      <button class="filter-btn" data-filter="admin">Admins</button>
-      <button class="filter-btn" data-filter="user">Users</button>
-    </div>
-
-    <div id="userCount" style="font-size:.75rem; color:var(--muted); margin-bottom:.75rem;"></div>
-
-    <div id="loadingState" class="loading-wrap">
-      <div class="spinner"></div>
-      <p>Loading users from MongoDB…</p>
-    </div>
-    <div id="userList"></div>
-
-    <div class="empty hidden" id="emptyState">No users found.</div>
   </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+let allUsers=[], currentFilter='all', pendingAction=null;
+const $=id=>document.getElementById(id);
+const P="{{ url_prefix }}";
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-  <!-- Confirmation Modal -->
-  <div class="modal-overlay" id="confirmModal">
-    <div class="modal-box">
-      <h2 id="confirmTitle">Confirm</h2>
-      <p id="confirmMsg" style="font-size:.85rem; color:var(--muted); margin:.75rem 0 1.25rem;"></p>
-      <div class="actions">
-        <button class="btn btn-primary" id="confirmYes">Confirm</button>
-        <button class="btn btn-ghost" id="confirmNo">Cancel</button>
+async function loadUsers(){
+  $('loadingState').style.display='block'; $('userList').innerHTML='';
+  try{
+    const res=await fetch(P+'/admin/api/users');
+    if(!res.ok){location.href=P+'/admin/login';return}
+    allUsers=await res.json();
+    $('loadingState').style.display='none'; renderUsers();
+  }catch(e){$('loadingState').style.display='none';showToast('Failed to load users','error')}
+}
+function renderUsers(){
+  const q=$('searchInput').value.toLowerCase().trim();
+  const filtered=allUsers.filter(u=>
+    (!q||u.roll.toLowerCase().includes(q)||(u.name||'').toLowerCase().includes(q)
+      ||(u.user_id||'').toLowerCase().includes(q))
+    &&(currentFilter==='all'||u.status===currentFilter));
+  $('userCount').textContent=filtered.length+' of '+allUsers.length+' users';
+  $('emptyState').classList.toggle('hidden',filtered.length>0);
+  $('userList').innerHTML=filtered.map(u=>`
+    <article class="row-card admin-row">
+      <div>
+        <h3>${esc(u.roll)} <span class="badge ${u.status==='admin'?'gold':''}">${esc(u.status)}</span></h3>
+        <p class="sub">${esc(u.name||'Unknown')}</p>
+        <p class="detail">Section ${esc(u.section||'—')}</p>
       </div>
-    </div>
-  </div>
-
-  <div id="toast"></div>
-
-  <script>
-    let allUsers = [];
-    let currentFilter = "all";
-    let pendingAction = null;
-
-    const $ = id => document.getElementById(id);
-    const P = "{{ url_prefix }}";
-
-    // ── Load users ──
-    async function loadUsers() {
-      $("loadingState").style.display = "flex";
-      $("userList").innerHTML = "";
-      try {
-        const res = await fetch(P + "/admin/api/users");
-        if (!res.ok) { window.location.href = P + "/admin/login"; return; }
-        allUsers = await res.json();
-        $("loadingState").style.display = "none";
-        renderUsers();
-      } catch (e) {
-        $("loadingState").style.display = "none";
-        toast("Failed to load users", "error");
-      }
-    }
-
-    // ── Render ──
-    function renderUsers() {
-      const q = $("searchInput").value.toLowerCase().trim();
-      const list = $("userList");
-      let filtered = allUsers.filter(u => {
-        const matchSearch = !q ||
-          u.roll.toLowerCase().includes(q) ||
-          (u.name || "").toLowerCase().includes(q) ||
-          (u.user_id || "").toLowerCase().includes(q);
-        const matchFilter = currentFilter === "all" || u.status === currentFilter;
-        return matchSearch && matchFilter;
-      });
-
-      $("userCount").textContent = `${filtered.length} of ${allUsers.length} users`;
-      $("emptyState").classList.toggle("hidden", filtered.length > 0);
-
-      list.innerHTML = filtered.map(u => `
-        <div class="card admin-user-card" data-status="${u.status}">
-          <div class="admin-user-info">
-            <div class="admin-user-top">
-              <span class="admin-roll">${u.roll}</span>
-              <span class="badge ${u.status === 'admin' ? 'badge-admin' : 'badge-user'}">${u.status}</span>
-            </div>
-            <div class="admin-user-name">${u.name || 'Unknown'}</div>
-            <div class="admin-user-meta">
-              <span>Sec: ${u.section || '—'}</span>
-              <span>ID: ${u.user_id || '—'}</span>
-            </div>
-          </div>
-          <div class="admin-user-action">
-            ${u.status === 'admin'
-              ? `<button class="btn btn-danger btn-sm" onclick="askDemote('${u.roll}','${(u.name||'').replace(/'/g,"\\'")}')">Demote</button>`
-              : `<button class="btn btn-success btn-sm" onclick="askPromote('${u.roll}','${u.user_id||''}','${(u.name||'').replace(/'/g,"\\'")}')">Promote</button>`
-            }
-          </div>
-        </div>
-      `).join("");
-    }
-
-    // ── Confirm modal ──
-    function showModal(title, msg, onConfirm) {
-      $("confirmTitle").textContent = title;
-      $("confirmMsg").textContent = msg;
-      $("confirmModal").classList.add("active");
-      pendingAction = onConfirm;
-    }
-    function hideModal() {
-      $("confirmModal").classList.remove("active");
-      pendingAction = null;
-    }
-    $("confirmYes").onclick = () => { if (pendingAction) pendingAction(); hideModal(); };
-    $("confirmNo").onclick = hideModal;
-    $("confirmModal").onclick = e => { if (e.target === $("confirmModal")) hideModal(); };
-
-    function askPromote(roll, userId, name) {
-      showModal("Promote to Admin",
-        `Make ${name || roll} an admin? They will gain admin privileges.`,
-        () => doPromote(roll, userId));
-    }
-    function askDemote(roll, name) {
-      showModal("Demote Admin",
-        `Remove admin status from ${name || roll}?`,
-        () => doDemote(roll));
-    }
-
-    async function doPromote(roll, userId) {
-      try {
-        const res = await fetch(P + "/admin/promote", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({roll, user_id: userId})
-        });
-        const data = await res.json();
-        if (data.ok) { toast(`${roll} promoted to admin ✓`, "ok"); loadUsers(); }
-        else toast(data.error || "Failed", "error");
-      } catch { toast("Network error", "error"); }
-    }
-
-    async function doDemote(roll) {
-      try {
-        const res = await fetch(P + "/admin/demote", {
-          method: "POST",
-          headers: {"Content-Type": "application/json"},
-          body: JSON.stringify({roll})
-        });
-        const data = await res.json();
-        if (data.ok) { toast(`${roll} demoted to user`, "ok"); loadUsers(); }
-        else toast(data.error || "Failed", "error");
-      } catch { toast("Network error", "error"); }
-    }
-
-    // ── Toast ──
-    function toast(msg, type) {
-      const t = $("toast");
-      t.textContent = msg;
-      t.className = "show " + (type || "");
-      setTimeout(() => t.className = "", 2500);
-    }
-
-    // ── Filters ──
-    document.querySelectorAll(".filter-btn").forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll(".filter-btn").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        currentFilter = btn.dataset.filter;
-        renderUsers();
-      };
-    });
-    $("searchInput").oninput = renderUsers;
-
-    loadUsers();
-  </script>
-</body>
-</html>
+      <div class="row-actions">
+        ${u.status==='admin'
+          ?`<button class="btn sm danger" data-act="demote" data-roll="${esc(u.roll)}" data-name="${esc(u.name||'')}">Demote</button>`
+          :`<button class="btn sm" data-act="promote" data-roll="${esc(u.roll)}" data-uid="${esc(u.user_id||'')}" data-name="${esc(u.name||'')}">Promote to admin</button>`}
+      </div>
+    </article>`).join('');
+}
+$('userList').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-act]'); if(!b)return;
+  const {act,roll,uid,name}=b.dataset;
+  if(act==='promote') confirmAction('Promote to admin',
+    `Make ${name||roll} an admin? They will gain admin privileges.`,
+    ()=>post('/admin/promote',{roll,user_id:uid},roll+' promoted to admin ✓'));
+  else confirmAction('Demote admin',
+    `Remove admin status from ${name||roll}?`,
+    ()=>post('/admin/demote',{roll},roll+' demoted to user'));
+});
+function confirmAction(title,msg,fn){
+  $('confirmTitle').textContent=title; $('confirmMsg').textContent=msg;
+  pendingAction=fn; openModal('confirmModal');
+}
+$('confirmYes').onclick=()=>{const fn=pendingAction;closeModal('confirmModal');pendingAction=null;if(fn)fn()};
+$('confirmNo').onclick=()=>{closeModal('confirmModal');pendingAction=null};
+async function post(path,body,okMsg){
+  try{
+    const res=await fetch(P+path,{method:'POST',
+      headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const data=await res.json();
+    if(data.ok){showToast(okMsg);loadUsers()}
+    else showToast(data.error||'Failed','error');
+  }catch{showToast('Network error','error')}
+}
+document.querySelectorAll('.chip').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.chip').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); currentFilter=b.dataset.filter; renderUsers();
+}));
+$('searchInput').addEventListener('input',renderUsers);
+loadUsers();
+</script>
+{% endblock %}

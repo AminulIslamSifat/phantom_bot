@@ -1,85 +1,83 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Subject Teachers — RUET CSE</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-  <div class="wide">
-
-<div class="top-nav">
-  <a href="/" class="back">← Home</a>
-  <span style="color:var(--border)">·</span>
-  <span class="page-title">🧑‍🏫 Subject Teachers</span>
-</div>
-
-<div class="section-header">
-  <span class="section-label">{{ subjects|length }} subject(s) · settings for cover pages &amp; the bot</span>
+{% extends "base.html" %}
+{% block title %}Subject teachers — Phantom{% endblock %}
+{% block content %}
+<div class="page-head head-row">
+  <div><h1>Subjects &amp; teachers</h1>
+  <p>Who teaches what this semester. Cover pages fill teacher names from here.</p></div>
   {% if is_admin %}
-  <span>
-    <form method="POST" action="/teachers/sync-current" style="display:inline"
-          onsubmit="return confirm('Load current CSE 2-2 Section C subjects &amp; teachers? Old-semester subjects become inactive (not deleted).')">
-      <button type="submit" class="btn btn-success">↻ Sync current 2-2 subjects</button>
+  <div class="actions">
+    <form method="POST" action="/teachers/sync-current"
+      onsubmit="return confirm('Load current CSE 2-2 Section C subjects and teachers? Old-semester subjects become inactive, not deleted.')">
+      <button class="btn" type="submit" title="Replaces the active subject list with the current CSE 2-2 Section C subjects. Old subjects become inactive, not deleted.">Restore 2-2 subjects</button>
     </form>
-    <button class="btn btn-primary" onclick="document.getElementById('addModal').classList.add('active')">+ Add Subject</button>
-  </span>
-  {% else %}
-  <a class="btn btn-primary" href="/admin/login">🔐 Admin login to edit</a>
-  {% endif %}
+    <button class="btn primary" onclick="openModal('addModal')">+ Add subject</button>
+  </div>
+  {% else %}<a class="btn" href="/admin/login">Admin login to edit</a>{% endif %}
 </div>
 
-{% if subjects %}
+<div class="toolbar">
+  <div class="search"><input type="search" id="searchInput" placeholder="Search subject or teacher…" aria-label="Search subjects"></div>
+</div>
+
+<div class="list cols2">
 {% for s in subjects %}
-<div class="card">
-  <div class="card-header">
-    <div>
-      <div class="card-subject">{{ s.subject }}</div>
-      <div class="card-title-text">{{ s.title or '—' }}</div>
-      <div class="type-badge type-{{ s.type }}">{{ s.type }}</div>
-      {% if s.active == false %}<div class="type-badge">inactive — old semester, hidden from cover pages</div>{% endif %}
-      <div class="teachers-preview">
-        👤 T1: {{ s.get('1', {}).get('name', '—') }} &nbsp;·&nbsp;
-        👤 T2: {{ s.get('2', {}).get('name', '—') }}
-      </div>
-    </div>
+<article class="row-card subject-card" data-search="{{ s.subject }} {{ s.title or '' }} {{ s.get('1',{}).get('name','') }} {{ s.get('2',{}).get('name','') }}">
+  <div>
+    <h3>{{ s.subject }}</h3>
+    <p class="sub">{{ s.title or 'No course title yet' }}</p>
+    <p class="detail">
+      {% for key in ['1','2'] %}{% set t=s.get(key,{}) %}
+      {% if t.get('name') %}{{ t.name }}{% if t.get('designation') %} <span style="color:var(--faint)">({{ t.designation }})</span>{% endif %}{{ ' · ' if key=='1' and s.get('2',{}).get('name') }}{% endif %}
+      {% endfor %}
+      {% if not s.get('1',{}).get('name') %}<span class="badge danger">Teacher not set</span>{% endif %}
+    </p>
+    <p class="detail type-line" style="color:var(--faint)">{{ 'Sessional (lab)' if s.type=='sessional' else 'Theory' }}{% if s.active == false %} · <span class="badge dim">Inactive — old semester</span>{% endif %}</p>
   </div>
   {% if is_admin %}
-  <div class="card-actions">
-    <a href="/teachers/edit/{{ s._id }}" class="btn btn-edit btn-sm">✏️ Edit</a>
-    <form method="POST" action="/teachers/delete/{{ s._id }}" style="display:inline" onsubmit="return confirm('Delete this subject and its teacher data?')">
-      <button type="submit" class="btn btn-danger btn-sm">🗑 Delete</button>
-    </form>
+  <div class="row-actions">
+    <a class="btn sm" href="/teachers/edit/{{ s._id }}">Edit</a>
   </div>
   {% endif %}
-</div>
+</article>
 {% endfor %}
-{% else %}
-<div class="empty">No subjects yet ✨<br>Click "+ Add Subject" to create one.</div>
-{% endif %}
+</div>
+{% if not subjects %}<div class="empty"><span class="big">🧑‍🏫</span>No subjects yet.</div>{% endif %}
+<div class="empty hidden" id="emptyMsg"><span class="big">🔍</span>No subjects match your search.</div>
 
-<!-- Add Modal -->
-<div id="addModal" class="modal-overlay">
+{% if is_admin %}
+<div class="modal" id="addModal" role="dialog" aria-label="Add subject">
   <div class="modal-box">
-    <div class="modal-title">Add Subject</div>
+    <h2>Add subject</h2>
     <form method="POST" action="/teachers/add">
-      <label>Subject Code (e.g. CSE 2101)</label>
-      <input type="text" name="subject" required placeholder="CSE 2101">
-      <label>Course Title</label>
-      <input type="text" name="title" placeholder="Discrete Mathematics">
+      <label>Subject code</label>
+      <input type="text" name="subject" required placeholder="e.g. CSE 2206">
+      <label>Course title</label>
+      <input type="text" name="title" placeholder="e.g. Microprocessors and Assembly Language Sessional">
       <label>Type</label>
       <select name="type">
-        <option value="sessional">Sessional</option>
+        <option value="sessional">Sessional (lab)</option>
         <option value="theory">Theory</option>
       </select>
-      <div class="form-actions">
-        <button type="submit" class="btn btn-primary">Save</button>
-        <button type="button" class="btn" style="background:var(--border);color:var(--text)" onclick="document.getElementById('addModal').classList.remove('active')">Cancel</button>
+      <p class="hint">Teachers are added on the next screen, after saving.</p>
+      <div class="actions" style="margin-top:1.2rem">
+        <button class="btn primary" type="submit" style="flex:1">Save subject</button>
+        <button class="btn" type="button" onclick="closeModal('addModal')">Cancel</button>
       </div>
     </form>
   </div>
 </div>
-  </div>
-</body>
-</html>
+{% endif %}
+{% endblock %}
+{% block scripts %}
+<script>
+const q=document.getElementById('searchInput');
+q.addEventListener('input',()=>{
+  const n=q.value.toLowerCase(); let shown=0;
+  document.querySelectorAll('.subject-card').forEach(c=>{
+    const ok=c.dataset.search.toLowerCase().includes(n);
+    c.style.display=ok?'':'none'; if(ok)shown++;
+  });
+  document.getElementById('emptyMsg').classList.toggle('hidden',shown>0);
+});
+</script>
+{% endblock %}

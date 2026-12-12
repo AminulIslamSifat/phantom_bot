@@ -1,36 +1,36 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Admin Login — RUET CSE</title>
-  <link rel="stylesheet" href="/static/style.css">
-</head>
-<body>
-  <div class="narrow" style="margin-top: 15vh;">
-    <div class="card" style="padding: 2rem;">
-      <h1 style="font-size: 1.3rem; color: var(--accent); margin-bottom: .3rem;">🔐 Admin Login</h1>
-      <p style="font-size: .8rem; color: var(--muted); margin-bottom: 1.5rem;">Restricted area. Authorized personnel only.</p>
-
-      {% if error %}
-      <div style="background: var(--danger-soft); border: 1px solid rgba(239,68,68,.25); color: var(--danger); padding: .6rem .9rem; border-radius: 6px; font-size: .82rem; margin-bottom: 1rem;">
-        {{ error }}
-      </div>
-      {% endif %}
-
-      <form method="POST" action="/admin/login">
-        <label for="username">Username</label>
-        <input type="text" id="username" name="username" required autocomplete="username" placeholder="admin">
-
-        <label for="password">Password</label>
-        <input type="password" id="password" name="password" required autocomplete="current-password" placeholder="••••••••">
-
-        <div class="actions" style="margin-top: 1.5rem;">
-          <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center;">Login</button>
-          <a href="/" class="btn btn-ghost" style="width: 100%; justify-content: center;">← Back to Home</a>
-        </div>
-      </form>
+{% extends "base.html" %}
+{% block title %}Admin login — Phantom{% endblock %}
+{% block scripts %}
+<script>
+const pw=document.getElementById('password'),tg=document.getElementById('togglePw');
+tg.addEventListener('click',()=>{
+  pw.type=pw.type==='password'?'text':'password';
+  tg.textContent=pw.type==='password'?'Show':'Hide'; pw.focus();
+});
+</script>
+{% endblock %}
+{% block wrap_class %}wrap-narrow{% endblock %}
+{% block content %}
+<div class="page-head" style="margin-top:8vh">
+  <h1>Admin login</h1>
+  <p>Editing routines, subjects and users needs the admin account. Viewing everything stays public.</p>
+</div>
+<div class="card" style="max-width:440px">
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+  <form method="POST" action="/admin/login">
+    <label for="username">Username</label>
+    <input type="text" id="username" name="username" required autocomplete="username" placeholder="Admin username">
+    <label for="password">Password</label>
+    <div style="position:relative">
+      <input type="password" id="password" name="password" required autocomplete="current-password" style="padding-right:4.2rem">
+      <button type="button" id="togglePw" class="btn sm"
+        style="position:absolute;right:.35rem;top:50%;transform:translateY(-50%)">Show</button>
     </div>
-  </div>
-</body>
-</html>
+    <button type="submit" class="btn primary block" style="margin-top:1.2rem">Log in</button>
+    <p style="text-align:center;margin-top:.9rem">
+      <a href="/" style="color:var(--muted);font-size:.9rem">← Back home</a></p>
+    <p class="hint" style="text-align:center;margin-top:.6rem">
+      Admin access is managed by the bot owner. Sessions last 24 hours.</p>
+  </form>
+</div>
+{% endblock %}

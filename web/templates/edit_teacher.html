@@ -1,80 +1,90 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Edit {{ subject.subject }} Teachers</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-  <div class="wide">
-
-<div class="top-nav">
-  <a href="/teachers" class="back">← Back</a>
+{% extends "base.html" %}
+{% block title %}Edit {{ subject.subject }} — Phantom<div class="card" style="border-color:#fecaca">
+  <h2 style="font-size:1.05rem;margin-bottom:.4rem">Delete this subject</h2>
+  <p class="sub" style="color:var(--muted);font-size:.9rem;margin-bottom:.9rem">
+    Removes the subject and its teacher data. For old-semester subjects,
+    unchecking Active above is usually enough.</p>
+  <form method="POST" action="/teachers/delete/{{ subject._id }}"
+    onsubmit="return confirm('Delete {{ subject.subject }} permanently?')">
+    <button class="btn danger" type="submit">Delete subject</button>
+  </form>
+</div>
+{% endblock %}
+{% block wrap_class %}wrap-narrow<div class="card" style="border-color:#fecaca">
+  <h2 style="font-size:1.05rem;margin-bottom:.4rem">Delete this subject</h2>
+  <p class="sub" style="color:var(--muted);font-size:.9rem;margin-bottom:.9rem">
+    Removes the subject and its teacher data. For old-semester subjects,
+    unchecking Active above is usually enough.</p>
+  <form method="POST" action="/teachers/delete/{{ subject._id }}"
+    onsubmit="return confirm('Delete {{ subject.subject }} permanently?')">
+    <button class="btn danger" type="submit">Delete subject</button>
+  </form>
+</div>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p><a href="/teachers">← Back to subject teachers</a></p>
+  <h1 style="margin-top:.5rem">{{ subject.subject }}</h1>
+  <p>Course details and who teaches it. Cover pages read this directly.</p>
 </div>
 
-<div style="margin-bottom:1.5rem">
-  <div class="page-title">{{ subject.subject }}</div>
-  <div class="page-sub">Editing course info and teacher assignments</div>
-</div>
-
-<!-- Meta section -->
-<div class="section">
-  <div class="section-title">Course Info</div>
+<div class="card" style="margin-bottom:1rem">
+  <h2 style="font-size:1.05rem;margin-bottom:.8rem">Course</h2>
   <form method="POST">
     <input type="hidden" name="action" value="update_meta">
-    <label>Subject Code</label>
-    <input type="text" name="subject" value="{{ subject.subject }}" placeholder="e.g. CSE 2206">
-    <label>Course Title</label>
-    <input type="text" name="title" value="{{ subject.title or '' }}" placeholder="e.g. Discrete Mathematics">
-    <label>Subject Type</label>
-    <select name="type">
-      <option value="sessional" {% if subject.type == 'sessional' %}selected{% endif %}>Sessional</option>
-      <option value="theory" {% if subject.type == 'theory' %}selected{% endif %}>Theory</option>
-    </select>
-    <label style="display:flex;gap:.5rem;align-items:center;margin-top:.8rem">
-      <input type="checkbox" name="active" style="width:auto"
-             {% if subject.active != false %}checked{% endif %}>
-      Active — show on cover pages &amp; in the bot (uncheck for old-semester subjects)
+    <div class="form-2">
+      <div><label>Subject code</label>
+      <input type="text" name="subject" value="{{ subject.subject }}" placeholder="e.g. CSE 2206"></div>
+      <div><label>Type</label>
+      <select name="type">
+        <option value="sessional" {% if subject.type=='sessional' %}selected{% endif %}>Sessional (lab)</option>
+        <option value="theory" {% if subject.type=='theory' %}selected{% endif %}>Theory</option>
+      </select></div>
+    </div>
+    <label>Course title</label>
+    <input type="text" name="title" value="{{ subject.title or '' }}" placeholder="Full course title">
+    <label class="check">
+      <input type="checkbox" name="active" {% if subject.active != false %}checked{% endif %}>
+      <span>Active this semester — shown on cover pages and in the bot. Uncheck for old-semester subjects.</span>
     </label>
-    <div style="margin-top:1rem">
-      <button type="submit" class="btn btn-save">Save Course Info</button>
+    <div class="actions" style="margin-top:1.1rem">
+      <button class="btn primary" type="submit">Save course</button>
     </div>
   </form>
 </div>
 
-<!-- Teacher 1 -->
-{% for key, label_text in [('1', 'Teacher 1'), ('2', 'Teacher 2')] %}
+{% for key in ['1','2'] %}
 {% set teacher = subject.get(key, {}) %}
-<div class="section">
-  <div class="section-title">
-    <span class="t-badge">T{{ key }}</span>
-    {{ label_text }}
-  </div>
+<div class="card" style="margin-bottom:1rem">
+  <h2 style="font-size:1.05rem;margin-bottom:.8rem">Teacher {{ key }}
+    {% if not teacher.get('name') %}<span class="badge dim">not set</span>{% endif %}</h2>
   <form method="POST">
     <input type="hidden" name="action" value="update_teacher">
     <input type="hidden" name="key" value="{{ key }}">
-    <label>Full Name</label>
-    <input type="text" name="name" value="{{ teacher.get('name', '') }}" placeholder="Dr. John Doe">
+    <label>Full name</label>
+    <input type="text" name="name" value="{{ teacher.get('name','') }}" placeholder="e.g. Sadia Zaman Mishu">
     <label>Designation</label>
-    <input type="text" name="designation" value="{{ teacher.get('designation', '') }}" placeholder="Assistant Professor">
-    <div class="grid-2">
-      <div>
-        <label>Department (full)</label>
-        <input type="text" name="department" value="{{ teacher.get('department', '') }}" placeholder="Computer Science & Engineering">
-      </div>
-      <div>
-        <label>Dept Short</label>
-        <input type="text" name="dept_short" value="{{ teacher.get('dept_short', '') }}" placeholder="CSE">
-      </div>
+    <input type="text" name="designation" value="{{ teacher.get('designation','') }}" placeholder="e.g. Assistant Professor">
+    <div class="form-2">
+      <div><label>Department</label>
+      <input type="text" name="department" value="{{ teacher.get('department','') }}" placeholder="e.g. Computer Science and Engineering"></div>
+      <div><label>Department short</label>
+      <input type="text" name="dept_short" value="{{ teacher.get('dept_short','') }}" placeholder="e.g. CSE"></div>
     </div>
-    <div style="margin-top:1rem">
-      <button type="submit" class="btn btn-save">Save {{ label_text }}</button>
+    <div class="actions" style="margin-top:1.1rem">
+      <button class="btn primary" type="submit">Save teacher {{ key }}</button>
     </div>
   </form>
 </div>
 {% endfor %}
-
-  </div>
-</body>
-</html>
+<div class="card" style="border-color:#fecaca">
+  <h2 style="font-size:1.05rem;margin-bottom:.4rem">Delete this subject</h2>
+  <p class="sub" style="color:var(--muted);font-size:.9rem;margin-bottom:.9rem">
+    Removes the subject and its teacher data. For old-semester subjects,
+    unchecking Active above is usually enough.</p>
+  <form method="POST" action="/teachers/delete/{{ subject._id }}"
+    onsubmit="return confirm('Delete {{ subject.subject }} permanently?')">
+    <button class="btn danger" type="submit">Delete subject</button>
+  </form>
+</div>
+{% endblock %}

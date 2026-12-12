@@ -14,7 +14,7 @@
 <div class="wrap">
   <header class="top">
     <div class="brand">
-      <h1>RUET Cover Page Studio</h1>
+      <h1><a href="/" style="color:inherit;text-decoration:none">👻 Phantom</a> · RUET Cover Page Studio</h1>
       <p>Pick a subject, add your details, download an A4 cover. 54 designs, free, no sign-up. <span id="semester-label"></span></p>
     </div>
     <div class="top-actions">
@@ -24,6 +24,8 @@
         <summary class="ghost-btn">⋯ More</summary>
         <div class="menu-items">
           <a class="ghost-btn" href="/experiments">⚙ Experiments settings</a>
+          <a class="ghost-btn" href="/routine/odd">🗓 Routine</a>
+          <a class="ghost-btn" href="/schedule">📋 Schedule</a>
           <button type="button" class="ghost-btn" id="share-btn">Copy share link</button>
           <button type="button" class="ghost-btn" id="theme-btn" aria-label="Toggle light or dark theme">Theme</button>
           <button type="button" class="ghost-btn danger" id="reset-btn">Reset cover</button>
@@ -274,5 +276,10 @@
 
 <div class="toast" id="toast" hidden role="status"></div>
 <script src="{{ url_for('static', filename='cover/cover.js') }}" defer></script>
+<nav class="cover-bottom-nav" aria-label="Main mobile">
+  <a href="/">Home</a><a href="/routine/odd">Routine</a>
+  <a href="/cover" class="active">Cover</a><a href="/schedule">Schedule</a>
+  <a href="/teachers">More</a>
+</nav>
 </body>
 </html>

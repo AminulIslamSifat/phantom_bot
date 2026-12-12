@@ -1,105 +1,86 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>RUET CSE — Hub</title>
-  <meta name="description" content="Central hub for RUET CSE C section — routines, schedule, teachers and experiments.">
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-  <style>
-    .section-label {
-      font-size: .65rem;
-      text-transform: uppercase;
-      letter-spacing: .12em;
-      color: var(--muted);
-      margin: 1.75rem 0 .6rem;
-      font-weight: 600;
-    }
-  </style>
-</head>
-<body>
-  <div class="shell">
+{% extends "base.html" %}
+{% block title %}Phantom — RUET CSE Section C{% endblock %}
+{% block content %}
+<section class="hero">
+  <h1>Everything Section C,<br><span class="gold">in one place.</span></h1>
+  <p>Class routine, cover pages, exam schedule, subjects and lab experiments — kept in sync with the Phantom bot.</p>
+</section>
 
-    <div class="hero">
-      <h1>RUET CSE</h1>
-      <p>Routines, schedule, cover pages, subject teachers and experiments — all in one place.</p>
+{% if today %}
+<section class="today-strip">
+  <div>
+    <p class="when">Today · {{ today.date }} · {{ today.week }} week</p>
+    {% if today.classes %}
+    <h2>{{ today.classes|length }} class{{ 'es' if today.classes|length != 1 }} today</h2>
+    <div class="today-classes">
+      {% for c in today.classes %}<span><b>{{ c.time }}</b> {{ c.course }}{% if c.teacher %} · {{ c.teacher }}{% endif %}{% if c.roll %} · Roll {{ c.roll }}{% endif %}</span>{% endfor %}
     </div>
-
-    <p class="section-label">📅 Routine</p>
-    <div class="card-grid">
-
-      <a class="nav-card" href="/routine/odd">
-        <span class="icon">🗓</span>
-        <h2>Odd Week Routine</h2>
-        <p>View the full timetable for odd weeks.</p>
-      </a>
-
-      <a class="nav-card" href="/routine/even">
-        <span class="icon">📆</span>
-        <h2>Even Week Routine</h2>
-        <p>View the full timetable for even weeks.</p>
-      </a>
-
-      <a class="nav-card" href="/routine/editor">
-        <span class="icon">✏️</span>
-        <h2>Routine Editor</h2>
-        <p>Edit odd &amp; even week slots directly. Saves to file and MongoDB.</p>
-      </a>
-
-    </div>
-
-    <p class="section-label">📋 Academic</p>
-    <div class="card-grid">
-
-      <a class="nav-card" href="/cover">
-        <span class="icon">📄</span>
-        <h2>Cover Page</h2>
-        <p>Make a lab report or assignment cover — 54 designs, live preview, PDF download. Subjects &amp; teachers auto-fill from Phantom settings.</p>
-        <span class="badge-count">54 designs</span>
-      </a>
-
-      <a class="nav-card" href="/schedule">
-        <span class="icon">📋</span>
-        <h2>Schedule</h2>
-        <p>CT, assignments, semester finals and backlog dates.</p>
-        {% if schedule_count %}
-        <span class="badge-count">{{ schedule_count }} items</span>
-        {% endif %}
-      </a>
-
-      <a class="nav-card" href="/teachers">
-        <span class="icon">👩‍🏫</span>
-        <h2>Subject Teachers</h2>
-        <p>Manage course teacher data used for cover pages.</p>
-        {% if teachers_count %}
-        <span class="badge-count">{{ teachers_count }} subjects</span>
-        {% endif %}
-      </a>
-
-      <a class="nav-card" href="/experiments">
-        <span class="icon">🧪</span>
-        <h2>Experiments</h2>
-        <p>Lab experiment and assignment titles per subject.</p>
-        {% if experiments_count %}
-        <span class="badge-count">{{ experiments_count }} subjects</span>
-        {% endif %}
-      </a>
-
-    </div>
-
-    <div id="toast"></div>
-
-    <div class="section-header" style="margin-top: 2rem;">
-      <span class="section-label">🛡️ Admin</span>
-    </div>
-    <div class="card-grid">
-      <a href="/admin" class="nav-card">
-        <span class="icon">🔐</span>
-        <h2>Admin Editor</h2>
-        <p>Manage users, promote admins and control access.</p>
-      </a>
-    </div>
-
+    {% else %}
+    <h2>No classes today</h2>
+    <p>{{ today.day }} is free in the {{ today.week }} week routine.</p>
+    {% endif %}
   </div>
-</body>
-</html>
+  <a class="btn" href="/routine/{{ today.week }}">This week's routine</a>
+</section>
+{% endif %}
+
+<p class="section-label">Class routine</p>
+<div class="routine-strip">
+  {% for wk in ['odd','even'] %}
+  <div class="card">
+    <svg class="icon-svg" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+    <h2>{{ wk|capitalize }} week
+      {% if today and today.week == wk %}<span class="badge gold">This week</span>{% endif %}</h2>
+    <p>The full timetable for {{ wk }} weeks.</p>
+    <div class="actions" style="margin-top:.85rem">
+      <a class="btn sm primary" href="/routine/{{ wk }}">View routine</a>
+      <a class="btn sm" href="/routine/{{ wk }}.png" download>Download PNG</a>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<p class="section-label">Academic</p>
+<div class="grid">
+  <a class="card" href="/cover">
+    <svg class="icon-svg" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/></svg>
+    <h2>Cover page</h2>
+    <p>Lab report or assignment cover in a minute — pick a design, subjects and teachers fill themselves in, download the PDF.</p>
+    <div class="meta"><span class="badge gold">54 designs</span></div>
+  </a>
+  <a class="card" href="/schedule">
+    <svg class="icon-svg" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="18" rx="2"/><path d="M9 4a3 3 0 0 1 6 0M9 11h6M9 15h4"/></svg>
+    <h2>Schedule</h2>
+    <p>Class tests, assignments, semester finals and backlog dates.</p>
+    {% if schedule_count %}<div class="meta"><span class="badge">{{ schedule_count }} items</span></div>{% endif %}
+  </a>
+  <a class="card" href="/teachers">
+    <svg class="icon-svg" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg>
+    <h2>Subjects &amp; teachers</h2>
+    <p>Who teaches what — the data cover pages and the bot read from.</p>
+    {% if teachers_count %}<div class="meta"><span class="badge">{{ teachers_count }} subjects</span></div>{% endif %}
+  </a>
+  <a class="card" href="/experiments">
+    <svg class="icon-svg" viewBox="0 0 24 24"><path d="M10 3h4M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></svg>
+    <h2>Experiments</h2>
+    <p>Lab experiment and assignment titles for every subject.</p>
+    {% if experiments_count %}<div class="meta"><span class="badge">{{ experiments_count }} subjects</span></div>{% endif %}
+  </a>
+</div>
+
+{% if is_admin %}
+<p class="section-label">Admin tools</p>
+<div class="routine-strip">
+  <a class="card" href="/routine/editor">
+    <svg class="icon-svg" viewBox="0 0 24 24"><path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z"/></svg>
+    <h2>Routine editor</h2>
+    <p>Edit odd and even week classes. The bot's routine image updates itself when something changes.</p>
+  </a>
+  <a class="card" href="/admin">
+    <svg class="icon-svg" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/></svg>
+    <h2>Users &amp; admins</h2>
+    <p>See bot users, promote or demote admins.</p>
+  </a>
+</div>
+{% endif %}
+{% endblock %}

@@ -1,38 +1,37 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Edit Schedule</title>
-<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-  <div class="wide">
-<a href="/schedule" class="back">← Back to schedules</a>
-<h1>Edit Schedule</h1>
-<form method="POST">
-<label>Type</label>
-<select disabled style="opacity: 0.6; cursor: not-allowed;">
-<option>{{ schedule.type }}</option>
-</select>
-<input type="hidden" name="type" value="{{ schedule.type }}">
-<label>Subject</label>
-<input type="text" name="subject" required value="{{ schedule.subject }}">
-<label>Teacher</label>
-<input type="text" name="teacher" required value="{{ schedule.teacher }}">
-<label>Date</label>
-<input type="date" name="date" value="{{ schedule.date or '' }}">
-<label>Time</label>
-<input type="text" name="time" value="{{ schedule.time or '' }}" placeholder="e.g. 10:00 AM or TBD">
-<label>Topic</label>
-<input type="text" name="topic" value="{{ schedule.topic or '' }}">
-<label>Syllabus</label>
-<textarea name="syllabus">{{ schedule.syllabus or '' }}</textarea>
-<div class="actions">
-<button type="submit" class="btn btn-primary">Save Changes</button>
-<a href="/schedule" class="btn btn-cancel">Cancel</a>
+{% extends "base.html" %}
+{% block title %}Edit schedule item — Phantom{% endblock %}
+{% block wrap_class %}wrap-narrow{% endblock %}
+{% block content %}
+<div class="page-head">
+  <p><a href="/schedule">← Back to schedule</a></p>
+  <h1 style="margin-top:.5rem">Edit {{ schedule.type }}</h1>
 </div>
-</form>
+<div class="card">
+<form method="POST">
+  <label>Subject</label>
+  <input type="text" name="subject" required value="{{ schedule.subject }}">
+  <label>Teacher</label>
+  <input type="text" name="teacher" value="{{ schedule.teacher }}">
+  <div class="form-2">
+    <div><label>Date</label><input type="date" name="date" value="{{ schedule.date or '' }}"></div>
+    <div><label>Time</label><input type="text" name="time" value="{{ schedule.time or '' }}" placeholder="e.g. 10:00 AM"></div>
   </div>
-</body>
-</html>
+  <label>Topic</label>
+  <input type="text" name="topic" value="{{ schedule.topic or '' }}">
+  <label>Syllabus</label>
+  <textarea name="syllabus">{{ schedule.syllabus or '' }}</textarea>
+  <div class="actions" style="margin-top:1.2rem">
+    <button class="btn primary" type="submit" style="flex:1">Save changes</button>
+    <a class="btn" href="/schedule">Cancel</a>
+  </div>
+</form>
+</div>
+<div class="card" style="border-color:#fecaca;margin-top:1rem">
+  <h2 style="font-size:1.05rem;margin-bottom:.4rem">Delete this item</h2>
+  <p style="color:var(--muted);font-size:.9rem;margin-bottom:.9rem">Removes it from the schedule everywhere.</p>
+  <form method="POST" action="/schedule/delete/{{ schedule.type|lower|replace(' ','_') }}/{{ schedule._id }}"
+    onsubmit="return confirm('Delete this schedule item?')">
+    <button class="btn danger" type="submit">Delete item</button>
+  </form>
+</div>
+{% endblock %}

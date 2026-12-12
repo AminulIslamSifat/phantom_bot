@@ -1,395 +1,380 @@
-/* ─────────────────────────────────────────────────────────────────
-   RUET CSE Routine — Visual Editor
-   ─────────────────────────────────────────────────────────────── */
+/* Routine editor — tap a period cell, edit the class.
+   Server is the only source of truth (no localStorage shadowing).
+   Data shape is the canonical one from coverpage/routine_data.py:
+   {periods[], times[], routine[{day, slots[{course,teacher,roll,
+   isLab,colspan}]}]} — same shape the pages, bot and image read. */
+'use strict';
+const P = window.URL_PREFIX || '';
+let week = 'odd';
+let data = null;      // canonical routine for current week
+let dirty = false;
+let editing = null;
+let editedDays = new Set();
 
-const ROUTINE_KEYS  = { odd: 'ruet_routine_odd', even: 'ruet_routine_even' };
-const P = window.URL_PREFIX || "";
-const API_LOAD_BASE = P + '/routine/data/';
-const API_SAVE_URL  = P + '/routine/save';
-// ── Module state ──────────────────────────────────────────────────────────
-let currentData     = null;   // { periods, times, routine }
-let currentWeek     = 'odd';
-let dirty           = false;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g,
+  c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
-// ── Helpers ───────────────────────────────────────────────────────────────
-const totalPeriods  = () => currentData?.periods?.length ?? 10;
-const dayColCount   = (dayInfo) =>
-    (dayInfo.slots || []).reduce((s, slot) => s + (parseInt(slot.colspan) || 1), 0);
-
-// ── Toast ─────────────────────────────────────────────────────────────────
-function showToast(msg, type = 'ok') {
-    const el = document.getElementById('toast');
-    if (!el) return;
-    el.textContent = msg;
-    el.className = `show ${type}`;
-    clearTimeout(el._t);
-    el._t = setTimeout(() => { el.className = ''; }, 3000);
+function setStatus(msg, kind = '') {
+  const el = $('statusMsg');
+  el.textContent = msg;
+  el.className = 'status' + (kind ? ' ' + kind : '');
+  const clean = $('cleanStatus');
+  if (clean && !dirty) clean.textContent = msg;
+  const top = $('topStatus');
+  if (top) top.textContent = dirty ? 'Unsaved changes — not live yet.'
+    : `Live ${week} week · no unsaved changes`;
+}
+function markDirty(dayIdx) {
+  const rb = $('reloadBtn'); if (rb) rb.disabled = false;
+  if (typeof dayIdx === 'number') editedDays.add(dayIdx);
+  dirty = true;
+  $('saveBar').hidden = false;
+  document.body.classList.add('has-savebar');
+  const clean = $('cleanStatus');
+  if (clean) clean.textContent = '';
+  setStatus('Unsaved changes — not live yet.', 'dirty');
+}
+function markClean(msg) {
+  dirty = false;
+  const rb = $('reloadBtn'); if (rb) rb.disabled = true;
+  $('saveBar').hidden = true;
+  document.body.classList.remove('has-savebar');
+  setStatus(msg);
 }
 
-function setStatus(msg, type = '') {
-    const el = document.getElementById('statusMsg');
-    if (!el) return;
-    el.textContent = msg;
-    el.className = type;
+/* Expand slots to one entry per period: {slot, slotIdx, start, covered} */
+function expand(day) {
+  const cells = [];
+  day.slots.forEach((slot, slotIdx) => {
+    const span = slot.colspan || 1;
+    for (let k = 0; k < span; k++)
+      cells.push({slot, slotIdx, start: k === 0, covered: k > 0});
+  });
+  while (cells.length < data.periods.length)
+    cells.push({slot: {course: null}, slotIdx: -1, start: true, covered: false});
+  return cells.slice(0, data.periods.length);
 }
 
-// ── Routine I/O ───────────────────────────────────────────────────────────
-async function fetchRoutine(which) {
-    const res = await fetch(`${API_LOAD_BASE}${which}.json`, { cache: 'no-store' });
-    if (!res.ok) throw new Error('Failed to load routine JSON');
-    return res.json();
-}
-
-function getLocalRoutine(which) {
-    const raw = localStorage.getItem(ROUTINE_KEYS[which]);
-    if (!raw) return null;
-    try { return JSON.parse(raw); } catch { return null; }
-}
-
-async function loadRoutine(which) {
-    setStatus('Loading…');
-    try {
-        const data = getLocalRoutine(which) || await fetchRoutine(which);
-        currentData = data;
-        currentWeek = which;
-        dirty = false;
-        renderEditor();
-        setStatus(`Loaded ${which} week.`);
-    } catch (e) {
-        setStatus('Failed to load: ' + e.message, 'error');
+/* Rebuild a day's slots from edited period cells, merging duration. */
+function setSlot(dayIdx, periodIdx, patch) {
+  const day = data.routine[dayIdx];
+  const cells = expand(day).map(c => ({...c.slot}));
+  // clear whatever covered this period, keep others as single cells
+  const flat = [];
+  day.slots.forEach(slot => {
+    const span = slot.colspan || 1;
+    for (let k = 0; k < span; k++)
+      flat.push(k === 0 ? {...slot} : {course: null});
+  });
+  while (flat.length < data.periods.length) flat.push({course: null});
+  const span = Math.min(patch.colspan || 1,
+                        data.periods.length - periodIdx);
+  flat[periodIdx] = {...patch, colspan: span > 1 ? span : undefined};
+  for (let k = 1; k < span; k++) flat[periodIdx + k] = {course: null};
+  // compact: walk periods, emit slot then skip its covered periods
+  const slots = [];
+  for (let i = 0; i < data.periods.length;) {
+    const s = flat[i];
+    const sp = Math.min(s.colspan || 1, data.periods.length - i);
+    const out = {course: s.course || null};
+    if (out.course) {
+      if (s.teacher) out.teacher = s.teacher;
+      if (s.roll) out.roll = s.roll;
+      if (s.isLab) out.isLab = true;
     }
+    if (sp > 1) out.colspan = sp;
+    slots.push(out);
+    i += sp;
+  }
+  day.slots = slots;
 }
 
-async function saveRoutine() {
-    if (!currentData) return;
-    collectEditorState();
-
-    // 1 — localStorage
-    try {
-        localStorage.setItem(ROUTINE_KEYS[currentWeek], JSON.stringify(currentData));
-        dirty = false;
-        setStatus('Saved locally. Syncing to backend database…');
-    } catch {
-        setStatus('LocalStorage save failed.', 'error');
-        showToast('❌ Save failed', 'error');
+function render() {
+  renderPeriods();
+  const jump = $('dayJump');
+  if (jump) jump.innerHTML = data.routine.map((d, i) =>
+    `<a href="#day-${i}">${esc(d.day.slice(0, 3))}</a>`).join('');
+  const summary = $('periodsSummary');
+  if (summary) {
+    const start = (data.times[0] || '').split('-')[0];
+    const last = data.times[data.times.length - 1] || '';
+    const end = last.replace(/^-/, '').split('-').pop();
+    summary.textContent = `${data.periods.length} periods · ${start} – ${end}`;
+  }
+  const list = $('dayList');
+  list.innerHTML = '';
+  data.routine.forEach((day, dayIdx) => {
+    const block = document.createElement('section');
+    block.className = 'day-block';
+    block.id = 'day-' + dayIdx;
+    const classes = day.slots.filter(s => s.course).length;
+    block.innerHTML = `<h2>${esc(day.day)}
+      <span class="count">${classes} class${classes === 1 ? '' : 'es'}</span>
+      ${editedDays.has(dayIdx) ? '<span class="edited-dot">● edited</span>' : ''}
+      <details class="day-menu"><summary aria-label="Day options">⋯</summary>
+        <div class="menu-items">
+          <button type="button" data-copy-day="${dayIdx}">Copy day to other week</button>
+          <button type="button" class="danger" data-remove-day="${dayIdx}">Remove day</button>
+        </div></details></h2>`;
+    const grid = document.createElement('div');
+    grid.className = 'period-grid';
+    expand(day).forEach((cell, periodIdx) => {
+      if (cell.covered) return; // duration shows on the starting cell
+      if (/^break$/i.test(data.periods[periodIdx]) && !cell.slot.course) {
+        const div = document.createElement('div');
+        div.className = 'break-divider';
+        div.style.gridColumn = '1 / -1';
+        div.textContent = `Break · ${data.times[periodIdx] || ''}`;
+        grid.appendChild(div);
         return;
-    }
-
-    // 2 — Database via Flask backend
-    try {
-        const res = await fetch(API_SAVE_URL, {
-            method:  'POST',
-            headers: {
-                'Content-Type':  'application/json',
-            },
-            body: JSON.stringify({ week: currentWeek, data: currentData }),
-        });
-
-        if (res.ok) {
-            setStatus('Saved & synced to MongoDB database ✓', 'ok');
-            showToast('✅ Saved + synced!');
-        } else {
-            const err = await res.json().catch(() => ({}));
-            setStatus(`Saved locally — database sync failed: ${err.error || res.status}`, 'error');
-            showToast('💾 Local save OK — sync failed', 'error');
-        }
-    } catch {
-        setStatus('Saved locally — server unreachable', 'error');
-        showToast('💾 Local save OK — server offline', 'error');
-    }
+      }
+      const slot = cell.slot;
+      const span = slot.colspan || 1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cell' + (slot.isLab && slot.course ? ' lab' : '')
+        + (slot.course ? '' : ' free');
+      if (span === 2) btn.style.gridColumn = 'span 2';
+      const when = span > 1
+        ? `${data.periods[periodIdx]}–${data.periods[periodIdx + span - 1]}`
+        : data.periods[periodIdx];
+      let time = data.times[periodIdx] || '';
+      if (span > 1) {  // "2:30-" + "---" + "-4:00" reads as one range
+        const a = time.replace(/-$/, '');
+        const b = (data.times[periodIdx + span - 1] || '').replace(/^-/, '');
+        if (a && b) time = `${a}–${b}`;
+      }
+      const nextCell = expand(day)[periodIdx + span];
+      const continues = !!(slot.course && nextCell && !nextCell.covered
+        && nextCell.slot.course === slot.course
+        && nextCell.slot.teacher === slot.teacher);
+      const isBreak = /^break$/i.test(data.periods[periodIdx]) && !slot.course;
+      btn.innerHTML = `
+        <span class="when">${esc(when)} · ${esc(time)}</span>
+        ${slot.course ? `<span class="course">${esc(slot.course)}</span>`
+                      : '<span class="add">+ Add class</span>'}
+        ${slot.teacher ? `<span class="who">${esc(slot.teacher.replace(/\s+-\s+/g, ' · '))}</span>` : ''}
+        ${slot.roll ? `<span class="roll">Roll ${esc(slot.roll.split(',')
+          .map(r => r.trim()).sort((a, b) => parseInt(a) - parseInt(b))
+          .join(', ').replace(/-/g, '–'))}</span>` : ''}
+        ${continues ? '<span class="continues">continues next period →</span>' : ''}`;
+      btn.addEventListener('click', () => openCell(dayIdx, periodIdx));
+      grid.appendChild(btn);
+    });
+    block.appendChild(grid);
+    list.appendChild(block);
+  });
+  list.querySelectorAll('[data-copy-day]').forEach(b =>
+    b.addEventListener('click', async () => {
+      const day = data.routine[+b.dataset.copyDay];
+      const other = week === 'odd' ? 'even' : 'odd';
+      if (!confirm(`Copy ${day.day} to the ${other} week? ` +
+                   `Its current ${other} ${day.day} will be replaced.`))
+        return;
+      try {
+        const res = await fetch(`${P}/routine/data/${other}.json`,
+                                {cache: 'no-store'});
+        const otherData = await res.json();
+        const i = otherData.routine.findIndex(d => d.day === day.day);
+        const copy = JSON.parse(JSON.stringify(day));
+        if (i >= 0) otherData.routine[i] = copy;
+        else otherData.routine.push(copy);
+        const save = await fetch(`${P}/routine/save`, {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({week: other, data: otherData})});
+        const out = await save.json().catch(() => ({}));
+        if (!save.ok) throw new Error(out.error || save.status);
+        showToast(`${day.day} copied to ${other} week ✓`);
+      } catch (e) { showToast('Copy failed: ' + e.message, 'error'); }
+    }));
+  list.querySelectorAll('[data-remove-day]').forEach(b =>
+    b.addEventListener('click', () => {
+      const day = data.routine[+b.dataset.removeDay];
+      if (!confirm(`Remove ${day.day} and all its classes?`)) return;
+      data.routine.splice(+b.dataset.removeDay, 1);
+      markDirty(); render();
+    }));
+  $('viewLink').href = `${P}/routine/${week}`;
+  $('pngLink').href = `${P}/routine/${week}.png`;
 }
 
-// ── Editor rendering ──────────────────────────────────────────────────────
-function renderEditor() {
-    const container = document.getElementById('dayList');
-    if (!container) return;
-    container.innerHTML = '';
-    if (!currentData?.routine) return;
-    currentData.routine.forEach((dayInfo, idx) => {
-        container.appendChild(buildDayCard(dayInfo, idx));
-    });
+function renderPeriods() {
+  const box = $('periodsEditor');
+  box.innerHTML = '';
+  data.periods.forEach((period, i) => {
+    const cell = document.createElement('div');
+    cell.className = 'p-cell';
+    cell.innerHTML = `
+      <label>Period ${i + 1} label</label>
+      <input type="text" value="${esc(period)}" data-p="${i}">
+      <label style="margin-top:.5rem">Time</label>
+      <input type="text" value="${esc(data.times[i] || '')}" data-t="${i}"
+        placeholder="8:00-8:50">`;
+    box.appendChild(cell);
+  });
+  box.querySelectorAll('[data-p]').forEach(inp =>
+    inp.addEventListener('input', () => {
+      data.periods[+inp.dataset.p] = inp.value.trim();
+      markDirty();
+    }));
+  box.querySelectorAll('[data-t]').forEach(inp =>
+    inp.addEventListener('input', () => {
+      data.times[+inp.dataset.t] = inp.value.trim();
+      markDirty();
+    }));
+  box.querySelectorAll('input').forEach(inp =>
+    inp.addEventListener('change', render));
 }
 
-// ── Day card ──────────────────────────────────────────────────────────────
-function buildDayCard(dayInfo, dayIdx) {
-    const card = document.createElement('div');
-    card.className = 'day-card';
-    card.dataset.dayIdx = dayIdx;
-
-    /* header */
-    const header = document.createElement('div');
-    header.className = 'day-header';
-
-    const nameInput = document.createElement('input');
-    nameInput.type = 'text';
-    nameInput.value = dayInfo.day || '';
-    nameInput.placeholder = 'Day name';
-    nameInput.style.cssText =
-        'background:transparent;border:none;color:#c4b5fd;font-weight:600;' +
-        'font-size:.95rem;padding:0;width:auto;flex:1;min-width:80px;font-family:inherit';
-    nameInput.addEventListener('input', () => {
-        dayInfo.day = nameInput.value.trim();
-        markDirty();
-    });
-    card._nameInput = nameInput;
-
-    /* period counter badge */
-    const counter = document.createElement('span');
-    counter.className = 'period-counter';
-    card._counter = counter;
-    refreshCounter(card, dayInfo);
-
-    /* action buttons */
-    const actions = document.createElement('div');
-    actions.className = 'day-actions';
-
-    const addSlotBtn = document.createElement('button');
-    addSlotBtn.className = 'btn btn-ghost btn-sm';
-    addSlotBtn.textContent = '+ Slot';
-    addSlotBtn.title = 'Add an empty slot';
-    card._addSlotBtn = addSlotBtn;
-    updateAddSlotBtn(addSlotBtn, dayInfo);
-
-    addSlotBtn.addEventListener('click', () => {
-        const used = dayColCount(dayInfo);
-        const max  = totalPeriods();
-        if (used >= max) {
-            showToast(`⚠️ Day is full (${used}/${max} periods)`, 'error');
-            return;
-        }
-        dayInfo.slots.push({ course: null });
-        rebuildSlots(card, dayInfo);
-        markDirty();
-    });
-
-    const removeBtn = document.createElement('button');
-    removeBtn.className = 'btn btn-danger btn-sm';
-    removeBtn.textContent = '✕ Day';
-    removeBtn.addEventListener('click', () => {
-        if (!confirm(`Remove "${dayInfo.day || 'this day'}"?`)) return;
-        currentData.routine.splice(dayIdx, 1);
-        markDirty();
-        renderEditor();
-    });
-
-    actions.append(addSlotBtn, removeBtn);
-    header.append(nameInput, counter, actions);
-    card.append(header);
-
-    /* column header row */
-    const colHdr = document.createElement('div');
-    colHdr.className = 'slot-header-row';
-    colHdr.innerHTML = `
-        <span>#</span>
-        <span>Course</span>
-        <span class="tc">Teacher / Room</span>
-        <span class="rc">Roll group</span>
-        <span class="sc">Span</span>
-        <span>Lab</span>
-        <span></span>
-    `;
-    card.append(colHdr);
-
-    /* slot list */
-    const slotList = document.createElement('div');
-    slotList.className = 'slot-list';
-    card._slotList = slotList;
-    card.append(slotList);
-
-    buildSlotRows(slotList, dayInfo, card);
-    return card;
+function openCell(dayIdx, periodIdx) {
+  const day = data.routine[dayIdx];
+  const cell = expand(day)[periodIdx];
+  editing = {dayIdx, periodIdx};
+  $('cellTitle').textContent =
+    `${day.day} — ${data.periods[periodIdx]} period`;
+  $('cellWhen').textContent = data.times[periodIdx]
+    ? `Time ${data.times[periodIdx]}` : '';
+  $('fCourse').value = cell.slot.course || '';
+  $('fTeacher').value = cell.slot.teacher || '';
+  $('fRoll').value = cell.slot.roll || '';
+  $('fSpan').value = String(cell.slot.colspan || 1);
+  $('fLab').checked = !!cell.slot.isLab;
+  openModal('cellModal');
+  setTimeout(() => $('fCourse').focus(), 60);
 }
 
-// ── Counter helpers ───────────────────────────────────────────────────────
-function refreshCounter(card, dayInfo) {
-    const used = dayColCount(dayInfo);
-    const max  = totalPeriods();
-    const el   = card._counter;
-    if (!el) return;
-    el.textContent = `${used}/${max}p`;
-    el.style.cssText =
-        `font-size:.7rem;padding:.2rem .55rem;border-radius:999px;font-weight:700;` +
-        `background:${used > max ? 'rgba(239,68,68,.2)' : used === max ? 'rgba(16,185,129,.15)' : 'rgba(124,58,237,.15)'};` +
-        `color:${used > max ? '#fca5a5' : used === max ? '#6ee7b7' : '#c4b5fd'};`;
+function applyCell(clear) {
+  if (!editing) return;
+  const patch = clear ? {course: null} : {
+    course: $('fCourse').value.trim() || null,
+    teacher: $('fTeacher').value.trim() || undefined,
+    roll: $('fRoll').value.trim() || undefined,
+    isLab: $('fLab').checked || undefined,
+    colspan: parseInt($('fSpan').value, 10) || 1,
+  };
+  setSlot(editing.dayIdx, editing.periodIdx, patch);
+  closeModal('cellModal');
+  markDirty(editing.dayIdx); render();
 }
 
-function updateAddSlotBtn(btn, dayInfo) {
-    const full = dayColCount(dayInfo) >= totalPeriods();
-    btn.disabled = full;
-    btn.style.opacity = full ? '.4' : '';
-    btn.title = full ? `Day is full (${totalPeriods()} periods used)` : 'Add an empty slot';
+async function load(which) {
+  setStatus('Loading…');
+  try {
+    const res = await fetch(`${P}/routine/data/${which}.json`,
+                            {cache: 'no-store'});
+    if (!res.ok) throw new Error('server returned ' + res.status);
+    data = await res.json();
+    week = which;
+    $('weekOdd').classList.toggle('active', week === 'odd');
+    $('weekEven').classList.toggle('active', week === 'even');
+    render();
+    editedDays.clear();
+    markClean(`No unsaved changes — showing the live ${week} week routine.`);
+  } catch (e) {
+    setStatus('Could not load routine: ' + e.message, 'error');
+  }
 }
 
-// ── Slot rows ─────────────────────────────────────────────────────────────
-function buildSlotRows(slotList, dayInfo, card) {
-    slotList.innerHTML = '';
-    (dayInfo.slots || []).forEach((slot, sIdx) => {
-        slotList.appendChild(buildSlotRow(slot, sIdx, dayInfo, slotList, card));
+async function save() {
+  if (!data) return;
+  $('saveBtn').disabled = true;
+  setStatus('Saving…');
+  try {
+    const res = await fetch(`${P}/routine/save`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({week, data}),
     });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.error || ('server returned ' + res.status));
+    data = out.data; editedDays.clear(); render();
+    markClean(out.changed
+      ? 'Saved ✓ Routine changed — pages, bot and image are updating.'
+      : 'Saved ✓ Nothing changed, so the existing image was kept.');
+    showToast(out.changed ? 'Routine saved — image regenerating'
+                          : 'Saved — no change, image kept');
+  } catch (e) {
+    setStatus('Save failed: ' + e.message, 'error');
+    showToast('Save failed: ' + e.message, 'error');
+  } finally {
+    $('saveBtn').disabled = false;
+  }
 }
 
-function rebuildSlots(card, dayInfo) {
-    buildSlotRows(card._slotList, dayInfo, card);
-    refreshCounter(card, dayInfo);
-    updateAddSlotBtn(card._addSlotBtn, dayInfo);
+function switchWeek(which) {
+  if (which === week) return;
+  if (dirty && !confirm('You have unsaved changes. Switch week anyway?'))
+    return;
+  load(which);
 }
 
-function buildSlotRow(slot, sIdx, dayInfo, slotList, card) {
-    const row = document.createElement('div');
-    row.className = 'slot-row' + (slot.isLab ? ' is-lab' : '');
-
-    /* index */
-    const idxEl = document.createElement('span');
-    idxEl.className = 'slot-index';
-    idxEl.textContent = sIdx + 1;
-
-    /* course */
-    const courseIn = document.createElement('input');
-    courseIn.className = 'slot-course';
-    courseIn.type = 'text';
-    courseIn.value = slot.course || '';
-    courseIn.placeholder = '— empty —';
-    courseIn.addEventListener('input', () => {
-        slot.course = courseIn.value.trim() || null;
-        markDirty();
-    });
-
-    /* teacher */
-    const teachIn = document.createElement('input');
-    teachIn.className = 'tc';
-    teachIn.type = 'text';
-    teachIn.value = slot.teacher || '';
-    teachIn.placeholder = 'Teacher / Room';
-    teachIn.addEventListener('input', () => {
-        slot.teacher = teachIn.value.trim() || undefined;
-        markDirty();
-    });
-
-    /* roll */
-    const rollIn = document.createElement('input');
-    rollIn.className = 'rc';
-    rollIn.type = 'text';
-    rollIn.value = slot.roll || '';
-    rollIn.placeholder = 'e.g. 1-30';
-    rollIn.addEventListener('input', () => {
-        slot.roll = rollIn.value.trim() || undefined;
-        markDirty();
-    });
-
-    /* colspan ─ validated against remaining space */
-    const spanIn = document.createElement('input');
-    spanIn.className = 'sc';
-    spanIn.type = 'number';
-    spanIn.value = slot.colspan || 1;
-    spanIn.min = 1;
-    spanIn.max = totalPeriods();
-    spanIn.style.textAlign = 'center';
-    spanIn.addEventListener('change', () => {
-        const v   = parseInt(spanIn.value) || 1;
-        const old = parseInt(slot.colspan)  || 1;
-        const used = dayColCount(dayInfo) - old + v;
-
-        if (used > totalPeriods()) {
-            spanIn.value = old;  // revert
-            showToast(`⚠️ Exceeds ${totalPeriods()} total periods`, 'error');
-            return;
-        }
-        slot.colspan = v > 1 ? v : undefined;
-        markDirty();
-        refreshCounter(card, dayInfo);
-        updateAddSlotBtn(card._addSlotBtn, dayInfo);
-    });
-
-    /* lab toggle */
-    const labWrap = document.createElement('label');
-    labWrap.className = 'lab-toggle';
-    const labCb = document.createElement('input');
-    labCb.type = 'checkbox';
-    labCb.checked = !!slot.isLab;
-    labCb.addEventListener('change', () => {
-        slot.isLab = labCb.checked || undefined;
-        row.classList.toggle('is-lab', labCb.checked);
-        markDirty();
-    });
-    labWrap.append(labCb, 'Lab');
-
-    /* delete */
-    const delBtn = document.createElement('button');
-    delBtn.className = 'btn btn-danger btn-sm';
-    delBtn.textContent = '✕';
-    delBtn.title = 'Remove slot';
-    delBtn.addEventListener('click', () => {
-        dayInfo.slots.splice(sIdx, 1);
-        rebuildSlots(card, dayInfo);
-        markDirty();
-    });
-
-    row.append(idxEl, courseIn, teachIn, rollIn, spanIn, labWrap, delBtn);
-    return row;
-}
-
-// ── Collect DOM → data ────────────────────────────────────────────────────
-function collectEditorState() {
-    document.querySelectorAll('.day-card').forEach((card, i) => {
-        if (currentData.routine[i]) {
-            currentData.routine[i].day = card._nameInput?.value?.trim()
-                || currentData.routine[i].day;
-        }
-    });
-}
-
-// ── Dirty tracking ────────────────────────────────────────────────────────
-function markDirty() {
-    dirty = true;
-    setStatus('Unsaved changes…');
-}
-
-// ── Add day ───────────────────────────────────────────────────────────────
-function addDay() {
-    if (!currentData) return;
-    const ORDER  = ['Saturday','Sunday','Monday','Tuesday','Wednesday','Thursday','Friday'];
-    const used   = new Set(currentData.routine.map(d => d.day));
-    const next   = ORDER.find(d => !used.has(d)) || 'New Day';
-    currentData.routine.push({ day: next, slots: [{ course: null }] });
-    markDirty();
-    renderEditor();
-    document.querySelector('.day-card:last-child')?.scrollIntoView({ behavior: 'smooth' });
-}
-
-// ── Boot ──────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
-    loadRoutine('odd');
-
-    /* Week selector */
-    document.getElementById('weekSelect')?.addEventListener('change', (e) => {
-        if (dirty && !confirm('You have unsaved changes. Switch anyway?')) {
-            e.target.value = currentWeek;
-            return;
-        }
-        loadRoutine(e.target.value);
+  $('weekOdd').addEventListener('click', () => switchWeek('odd'));
+  $('weekEven').addEventListener('click', () => switchWeek('even'));
+  $('saveBtn').addEventListener('click', save);
+  $('cellSave').addEventListener('click', () => applyCell(false));
+  $('cellClear').addEventListener('click', () => applyCell(true));
+  $('discardBtn').addEventListener('click', () => {
+    if (confirm('Discard unsaved changes and reload the live routine?'))
+      load(week);
+  });
+  $('cellCopy').addEventListener('click', () => {
+    if (!editing) return;
+    const day = data.routine[editing.dayIdx];
+    const cells = expand(day);
+    const target = cells.findIndex((c, i) =>
+      i > editing.periodIdx && !c.covered && !c.slot.course
+      && !/^break$/i.test(data.periods[i]));
+    if (target < 0) {
+      showToast('No free period after this one today', 'error'); return;
+    }
+    applyCell(false);
+    const src = expand(data.routine[editing.dayIdx])[editing.periodIdx].slot;
+    setSlot(editing.dayIdx, target, {...src, colspan: undefined});
+    markDirty(); render();
+    showToast(`Copied to ${data.periods[target]} period`);
+  });
+  $('reloadBtn').addEventListener('click', () => {
+    if (dirty && !confirm('Reloading discards unsaved changes. Continue?'))
+      return;
+    load(week);
+  });
+  $('addDayBtn').addEventListener('click', () => {
+    const ORDER = ['Saturday','Sunday','Monday','Tuesday','Wednesday',
+                   'Thursday','Friday'];
+    const used = new Set(data.routine.map(d => d.day));
+    const next = ORDER.find(d => !used.has(d));
+    if (!next) { showToast('All seven days are already here', 'error'); return; }
+    data.routine.push({day: next,
+      slots: data.periods.map(() => ({course: null}))});
+    markDirty(); render();
+    window.scrollTo({top: document.body.scrollHeight, behavior: 'smooth'});
+  });
+  $('addPeriodBtn').addEventListener('click', () => {
+    data.periods.push('Break');
+    data.times.push('');
+    data.routine.forEach(d => d.slots.push({course: null}));
+    markDirty(); render();
+  });
+  $('removePeriodBtn').addEventListener('click', () => {
+    if (data.periods.length <= 1) return;
+    if (!confirm('Remove the last period from every day?')) return;
+    data.periods.pop(); data.times.pop();
+    data.routine.forEach(day => {
+      let used = 0;
+      day.slots = day.slots.filter(slot => {
+        used += slot.colspan || 1;
+        return used <= data.periods.length;
+      });
+      while (day.slots.reduce((n, s) => n + (s.colspan || 1), 0)
+             < data.periods.length)
+        day.slots.push({course: null});
     });
-
-    /* Reload from server JSON */
-    document.getElementById('reloadBtn')?.addEventListener('click', async () => {
-        if (dirty && !confirm('Reload will discard unsaved changes. Continue?')) return;
-        try {
-            const data = await fetchRoutine(currentWeek);
-            currentData = data;
-            dirty = false;
-            renderEditor();
-            setStatus('Reloaded from source JSON.');
-            showToast('↺ Reloaded from server JSON');
-        } catch {
-            showToast('❌ Reload failed', 'error');
-        }
-    });
-
-    /* Save */
-    document.getElementById('saveBtn')?.addEventListener('click', saveRoutine);
-
-    /* Add day */
-    document.getElementById('addDayBtn')?.addEventListener('click', addDay);
-
-    /* Unsaved-changes guard */
-    window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+    markDirty(); render();
+  });
+  window.addEventListener('beforeunload', e => {
+    if (dirty) e.preventDefault();
+  });
+  load('odd');
 });
