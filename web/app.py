@@ -338,14 +338,12 @@ def create_app(url_prefix: str = "") -> Flask:
 
     @app.route("/routine/editor")
     def routine_editor():
-        denied = require_admin()
-        if denied: return denied
+        # Public by owner's order: anyone may open and edit the routine.
         return render_template("routine_editor.html", url_prefix=url_prefix or "")
 
     @app.route("/routine/save", methods=["POST"])
     def routine_save():
-        denied = require_admin()
-        if denied: return denied
+        # Public by owner's order (see routine_editor).
         payload = request.get_json(silent=True) or {}
         week = payload.get("week")
         data = payload.get("data")
