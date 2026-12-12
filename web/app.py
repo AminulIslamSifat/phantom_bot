@@ -11,7 +11,7 @@ import os
 import json
 from pathlib import Path
 from urllib.parse import quote_plus
-from flask import Flask, render_template, request, redirect, url_for, jsonify, session
+from flask import Flask, Response, render_template, request, redirect, url_for, jsonify, session
 from pymongo import MongoClient
 from bson.objectid import ObjectId
 import bson
@@ -225,6 +225,24 @@ def create_app(url_prefix: str = "") -> Flask:
             return "Not found", 404
         data = _load_routine(week)
         return render_template("routine_display.html", week=week, data=data)
+
+    @app.route("/routine/<week>.png")
+    @app.route("/routine/<week>.pdf")
+    def routine_image(week):
+        """Routine table drawn in code (Pillow) — no browser screenshot."""
+        if week not in ("odd", "even"):
+            return "Not found", 404
+        import io as _io
+        from coverpage.routine_image import render_routine_image
+        img = render_routine_image(_load_routine(week))
+        buf = _io.BytesIO()
+        if request.path.endswith(".pdf"):
+            img.save(buf, "PDF", resolution=150.0)
+            mimetype = "application/pdf"
+        else:
+            img.save(buf, "PNG")
+            mimetype = "image/png"
+        return Response(buf.getvalue(), mimetype=mimetype)
 
     @app.route("/routine/data/<week>.json")
     def routine_data(week):
