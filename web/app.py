@@ -307,6 +307,22 @@ def create_app(url_prefix: str = "") -> Flask:
         data = _load_routine(week)
         return render_template("routine_display.html", week=week, data=data)
 
+    @app.route("/api/routine-image")
+    @app.route("/api/routine-image/<week>.png")
+    @app.route("/api/routine-image/<week>.pdf")
+    def api_routine_image(week=None):
+        """Public API: hit it, get the routine image.
+
+        /api/routine-image              current week's PNG
+        /api/routine-image?week=odd     odd week (even works too)
+        /api/routine-image/odd.png      same, explicit
+        /api/routine-image/odd.pdf      PDF instead
+        Regenerated only when the routine changed; ETag = content hash,
+        so If-None-Match gets a 304.
+        """
+        week = week or request.args.get("week") or _current_week()
+        return routine_image(week)
+
     @app.route("/routine/<week>.png")
     @app.route("/routine/<week>.pdf")
     def routine_image(week):
@@ -317,7 +333,8 @@ def create_app(url_prefix: str = "") -> Flask:
         from coverpage.routine_cache import ensure_routine_image
         from coverpage.routine_data import routine_hash
         data = _load_routine(week)
-        ext = "pdf" if request.path.endswith(".pdf") else "png"
+        ext = ("pdf" if request.path.endswith(".pdf")
+               or request.args.get("format") == "pdf" else "png")
         cache = Path(".data/routine_cache") / f"routine_{week}_week.{ext}"
         path, _ = ensure_routine_image(week, data, cache)
         etag = routine_hash(data)
