@@ -87,10 +87,6 @@
             <button type="button" class="btn-pdf" id="last-pdf">Make PDF</button>
           </div>
         </div>
-        <div class="seg" role="group" aria-label="Cover type">
-          <button type="button" id="type-assignment" aria-pressed="false">Assignment</button>
-          <button type="button" id="type-lab" aria-pressed="true">Lab Report</button>
-        </div>
         <div class="subjects" id="subjects"></div>
         <div class="custom-box" id="custom-box" hidden>
           <div class="grid2">
@@ -100,7 +96,7 @@
               <input class="inp" id="custom-title" placeholder="e.g. Compiler Design" autocomplete="off"></div>
           </div>
         </div>
-        <p class="hint">Subjects and teachers come from Phantom Bot settings — edit them there and this page (and the bot) update. Any other course works through “Custom subject”.</p>
+        <p class="hint hint-faded">Subjects and teachers come from Phantom Bot settings — edit them there and this page (and the bot) update. Any other course works through “Custom subject”.</p>
       </section>
 
       <section class="step" aria-labelledby="h-step2" id="step-teacher">
@@ -112,18 +108,27 @@
                autocomplete="off" aria-describedby="teacher-search-hint">
         <p class="hint" id="teacher-search-hint" hidden></p>
         <div class="results" id="teacher-results"></div>
-        <div class="grid2" style="margin-top:14px">
+        <div class="grid2 uniform" style="margin-top:14px">
           <div><label class="f" for="teacher-name">Teacher name</label>
             <input class="inp" id="teacher-name" placeholder="Submitted to…" autocomplete="off"></div>
           <div><label class="f" for="teacher-details">Designation &amp; department (one line each)</label>
             <textarea class="inp" id="teacher-details" rows="3"
               placeholder="Assistant Professor&#10;Department of CSE, RUET"></textarea></div>
         </div>
+        <div class="teacher-save-row">
+          <button type="button" class="btn-pdf" id="teacher-save">Save teacher for this subject</button>
+          <span class="hint hint-faded" id="teacher-save-hint">Saved on this device only — next time you pick this subject, this teacher fills in automatically.</span>
+        </div>
       </section>
 
       <section class="step" aria-labelledby="h-step3">
         <div class="step-head"><span class="step-num">3</span><h2 id="h-step3">Details</h2>
           <span class="summary" id="sum3">No title yet</span></div>
+        <div class="seg seg3" role="group" aria-label="Cover type">
+          <button type="button" id="type-assignment" aria-pressed="false">Assignment</button>
+          <button type="button" id="type-lab" aria-pressed="false">Lab No.</button>
+          <button type="button" id="type-experiment" aria-pressed="true">Experiment No.</button>
+        </div>
         <label class="f" for="title" id="title-label">Experiment title</label>
         <textarea class="inp" id="title" rows="2"
           placeholder="One line per row, exactly as it should print"></textarea>
@@ -131,7 +136,7 @@
           <p class="hint" style="margin:10px 0 6px">From Phantom Bot’s experiment list — tap one to fill number &amp; title:</p>
           <div class="chips" id="exp-chips"></div>
         </div>
-        <div class="grid2" style="margin-top:12px">
+        <div class="grid2 uniform" style="margin-top:12px">
           <div>
             <label class="f" for="number" id="number-label">Experiment No.</label>
             <div class="stepper">
@@ -139,12 +144,7 @@
               <input class="inp" id="number" inputmode="numeric" placeholder="e.g. 1" autocomplete="off">
               <button type="button" class="ghost-btn" id="number-plus" aria-label="Increase number">+</button>
             </div>
-            <div class="seg number-label-seg" id="number-label-toggle" role="group"
-                 aria-label="Number label printed on the cover">
-              <button type="button" id="label-lab" aria-pressed="false">Lab No.</button>
-              <button type="button" id="label-experiment" aria-pressed="true">Experiment No.</button>
-            </div>
-            <p class="hint" id="number-hint">Printed as “LAB REPORT — EXPERIMENT NO. 1”.</p>
+            <p class="hint hint-faded" id="number-hint">Printed as “LAB REPORT — EXPERIMENT NO. 1”.</p>
           </div>
           <div>
             <div id="exp-wrap"><label class="f" for="exp-date">Date of experiment
@@ -162,7 +162,7 @@
             <div><label class="f" for="student-details">Your details (one line each)</label>
               <textarea class="inp" id="student-details" rows="3"></textarea></div>
           </div>
-          <p class="hint">Your details are remembered on this device only — nothing is uploaded or stored on the server.</p>
+          <p class="hint hint-faded">Your details are remembered on this device only — nothing is uploaded or stored on the server.</p>
         </div>
       </section>
 
@@ -185,7 +185,8 @@
       <details class="more">
         <summary>More fields — department, motto, labels</summary>
         <div class="body">
-          <div class="grid2">
+          <p class="hint hint-faded" style="margin:0">Rarely changed — department, university lines, motto and the printed headings. Saved with your draft on this device.</p>
+          <div class="grid2 uniform">
             <div><label class="f" for="m-course-code">Course code</label>
               <input class="inp" id="m-course-code" autocomplete="off"></div>
             <div><label class="f" for="m-course-name">Course name</label>
@@ -193,13 +194,13 @@
           </div>
           <div><label class="f" for="m-department">Department</label>
             <input class="inp" id="m-department" autocomplete="off"></div>
-          <div class="grid2">
+          <div class="grid2 uniform">
             <div><label class="f" for="m-university">University (one line each)</label>
               <textarea class="inp" id="m-university" rows="2"></textarea></div>
             <div><label class="f" for="m-motto">Motto</label>
               <input class="inp" id="m-motto" autocomplete="off"></div>
           </div>
-          <div class="grid2">
+          <div class="grid2 uniform">
             <div><label class="f" for="m-by-label">“Submitted by” heading</label>
               <input class="inp" id="m-by-label" autocomplete="off"></div>
             <div><label class="f" for="m-to-label">“Submitted to” heading</label>

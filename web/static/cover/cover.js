@@ -22,7 +22,7 @@ function todayISO(){
 }
 function defaultState(){
   return {
-    designId:"v50", lastDownloadedId:"", coverType:"lab", number:"", numberLabel:"experiment",
+    designId:"v50", lastDownloadedId:"", downloadedIds:[], coverType:"lab", number:"", numberLabel:"experiment",
     expDate:"", subDate:todayISO(), subjectCode:null, customMode:false,
     titleDirty:false, carried:[], teacherChoices:{}, favourites:{},
     galleryFilter:"all", galleryQuery:"", showAll:false,
@@ -42,9 +42,11 @@ var state = defaultState();
 var designs = [], teachers = [];
 
 /* ---------- persistence + share links ---------- */
-function persistable(){
+function persistable(forShare){
   var copy = JSON.parse(JSON.stringify(state));
   delete copy.galleryQuery; delete copy.showAll; delete copy.carried;
+  if(forShare){ delete copy.downloadedIds; delete copy.favourites;
+    delete copy.lastDownloadedId; }
   return copy;
 }
 var saveTimer = null;
@@ -61,6 +63,10 @@ function mergeState(saved){
     if(k === "fields") return;
     if(saved[k] !== undefined) state[k] = saved[k];
   });
+  if(!Array.isArray(state.downloadedIds)) state.downloadedIds = [];
+  if(state.lastDownloadedId &&
+     state.downloadedIds.indexOf(state.lastDownloadedId)<0)
+    state.downloadedIds.unshift(state.lastDownloadedId);
   if(saved.fields) Object.keys(fresh.fields).forEach(function(k){
     if(saved.fields[k] !== undefined) state.fields[k] = saved.fields[k];
   });
@@ -300,7 +306,9 @@ function download(fmt){
     document.body.appendChild(link); link.click(); link.remove();
     setTimeout(function(){URL.revokeObjectURL(url)}, 4000);
     toast(fmt.toUpperCase()+" downloaded — "+res.name);
-    if(fmt==="pdf" && state.lastDownloadedId!==state.designId){
+    if(fmt==="pdf"){
+      state.downloadedIds = [state.designId].concat(
+        state.downloadedIds.filter(function(id){return id!==state.designId})).slice(0,6);
       state.lastDownloadedId = state.designId;
       buildGallery(); save();
     }
@@ -388,7 +396,7 @@ function buildSubjects(){
     box.appendChild(b);
   });
   var c = document.createElement("button");
-  c.type = "button"; c.className = "subject";
+  c.type = "button"; c.className = "subject custom";
   c.setAttribute("aria-pressed", String(state.customMode));
   c.setAttribute("aria-label","Use a custom subject");
   c.innerHTML = '<span class="code">Custom subject</span>'+
@@ -402,6 +410,15 @@ function buildSubjects(){
     $("custom-code").focus();
   };
   box.appendChild(c);
+}
+var TEACHER_KEY = "ruet-cover-teachers-v1";
+function savedTeachers(){
+  try{ return JSON.parse(localStorage.getItem(TEACHER_KEY) || "{}"); }
+  catch(e){ return {}; }
+}
+function savedTeacherFor(code){
+  var all = savedTeachers();
+  return (code && (all[normCode(code)] || all[code])) || null;
 }
 function teacherPatch(t){
   state.fields.submitted_to = t.name;
@@ -424,7 +441,13 @@ function selectSubject(s){
   state.fields.course_name = s.title;
   var remembered = state.teacherChoices[s.code];
   var teacher = s.teachers.filter(function(t){return t.name===remembered})[0] || s.teachers[0];
-  if(teacher) teacherPatch(teacher);
+  var savedT = savedTeacherFor(s.code);
+  if(savedT && savedT.name){
+    state.fields.submitted_to = savedT.name;
+    state.fields.submitted_to_details = savedT.details || [];
+    syncTeacherInputs();
+    teacher = {name:savedT.name};
+  } else if(teacher) teacherPatch(teacher);
   syncMoreInputs();
   buildSubjects(); buildChooser(); buildExpPicker();
   changed();
@@ -454,23 +477,26 @@ function buildExpPicker(){
     chips.appendChild(b);
   });
 }
+function syncTypeSeg(){
+  var mode = state.coverType==="assignment" ? "assignment" : state.numberLabel;
+  $("type-assignment").setAttribute("aria-pressed", String(mode==="assignment"));
+  $("type-lab").setAttribute("aria-pressed", String(mode==="lab"));
+  $("type-experiment").setAttribute("aria-pressed", String(mode==="experiment"));
+}
 function setCoverType(type, silent){
   state.coverType = type;
-  $("type-lab").setAttribute("aria-pressed", String(type==="lab"));
-  $("type-assignment").setAttribute("aria-pressed", String(type==="assignment"));
+  syncTypeSeg();
   $("title-label").textContent = type==="lab" ? "Experiment title" : "Assignment title";
   $("title").placeholder = type==="lab"
     ? "e.g. Study of 8086 addressing modes\n(one line per row, as it should print)"
     : "Your assignment title\n(one line per row, as it should print)";
   $("number-label").textContent = type==="lab" ? labNumberLabel() : "Assignment number";
-  $("number-label-toggle").hidden = type!=="lab";
   $("exp-wrap").hidden = type!=="lab";
   if(!silent) changed(); else refreshStatus();
 }
 function setNumberLabel(label){
   state.numberLabel = label;
-  $("label-lab").setAttribute("aria-pressed", String(label==="lab"));
-  $("label-experiment").setAttribute("aria-pressed", String(label==="experiment"));
+  syncTypeSeg();
   if(state.coverType==="lab") $("number-label").textContent = labNumberLabel();
   changed();
 }
@@ -583,16 +609,48 @@ function buildGallery(){
   if(state.galleryFilter==="all" || state.galleryFilter==="favourites"){
     list = list.slice().sort(function(a,b){
       function rank(d){
-        if(d.id===state.lastDownloadedId) return 0;
+        var di = state.downloadedIds.indexOf(d.id);
+        if(di>=0) return di;
         var p = PINNED.indexOf(d.id);
-        if(p>=0) return 1+p;
-        if(state.favourites[d.id]) return 10;
-        return 20;
+        if(p>=0) return 10+p;
+        if(state.favourites[d.id]) return 20;
+        return 30;
       }
       return rank(a)-rank(b);
     });
   }
-  var visible = state.showAll ? list : list.slice(0,6);
+  var visible;
+  if(state.showAll || q || state.galleryFilter!=="all"){
+    visible = state.showAll ? list : list.slice(0,6);
+  } else {
+    /* default rail: first 3 = your last downloaded choices (filled with
+       pinned/favourites), next 3 = random picks, stable for this visit */
+    var first = list.slice(0,3);
+    if(!window.__coverRandomIds){
+      var pool = designs.filter(function(d){
+        return first.every(function(f){return f.id!==d.id});
+      });
+      window.__coverRandomIds = [];
+      while(window.__coverRandomIds.length<3 && pool.length){
+        var pick = pool.splice(Math.floor(Math.random()*pool.length),1)[0];
+        window.__coverRandomIds.push(pick.id);
+      }
+    }
+    var randoms = window.__coverRandomIds
+      .map(function(id){return designById(id)})
+      .filter(function(d){return d && first.every(function(f){return f.id!==d.id})});
+    if(randoms.length<3){
+      var refill = designs.filter(function(d){
+        return first.every(function(f){return f.id!==d.id}) &&
+               randoms.every(function(r){return r.id!==d.id});
+      });
+      while(randoms.length<3 && refill.length){
+        var extra = refill.splice(Math.floor(Math.random()*refill.length),1)[0];
+        randoms.push(extra); window.__coverRandomIds.push(extra.id);
+      }
+    }
+    visible = first.concat(randoms).slice(0,6);
+  }
   var selectedOutside = designs.length && !list.some(function(d){return d.id===state.designId});
   $("gallery-count").textContent = designs.length
     ? visible.length+" of "+list.length+" shown · "+designs.length+
@@ -690,17 +748,24 @@ function syncAllInputs(){
 }
 function setNumberLabelSilent(label){
   state.numberLabel = label;
-  $("label-lab").setAttribute("aria-pressed", String(label==="lab"));
-  $("label-experiment").setAttribute("aria-pressed", String(label==="experiment"));
+  syncTypeSeg();
   if(state.coverType==="lab") $("number-label").textContent = labNumberLabel();
 }
 function bind(){
-  $("type-lab").onclick = function(){ setCoverType("lab") };
   $("type-assignment").onclick = function(){ setCoverType("assignment") };
-  $("label-lab").onclick = function(){ setNumberLabel("lab") };
-  $("label-experiment").onclick = function(){ setNumberLabel("experiment") };
+  $("type-lab").onclick = function(){ state.coverType="lab"; setNumberLabel("lab"); setCoverType("lab"); };
+  $("type-experiment").onclick = function(){ state.coverType="lab"; setNumberLabel("experiment"); setCoverType("lab"); };
   $("custom-code").addEventListener("input", function(e){
     state.fields.course_code = e.target.value; syncMoreInputs(); changed();
+  });
+  $("custom-code").addEventListener("change", function(e){
+    var savedT = savedTeacherFor(e.target.value);
+    if(savedT && savedT.name){
+      state.fields.submitted_to = savedT.name;
+      state.fields.submitted_to_details = savedT.details || [];
+      syncTeacherInputs(); changed();
+      toast(savedT.name+" filled in for "+e.target.value.trim());
+    }
   });
   $("custom-title").addEventListener("input", function(e){
     state.fields.course_name = e.target.value; syncMoreInputs(); changed();
@@ -714,6 +779,18 @@ function bind(){
   $("teacher-details").addEventListener("input", function(e){
     state.fields.submitted_to_details = e.target.value.split("\n"); changed();
   });
+  $("teacher-save").onclick = function(){
+    var code = normCode(state.customMode ? state.fields.course_code : state.subjectCode);
+    var name = state.fields.submitted_to.trim();
+    if(!code){ toast("Pick a subject first"); return; }
+    if(!name){ toast("Add a teacher name first"); $("teacher-name").focus(); return; }
+    var all = savedTeachers();
+    all[code] = {name:name, details:state.fields.submitted_to_details.slice()};
+    try{ localStorage.setItem(TEACHER_KEY, JSON.stringify(all)); }catch(e){}
+    state.teacherChoices[code] = name;
+    save();
+    toast(name+" saved for "+code+" on this device");
+  };
   $("title").addEventListener("input", function(e){
     state.titleDirty = true;
     state.carried = state.carried.filter(function(k){return k!=="title"});
@@ -786,8 +863,10 @@ function bind(){
     var backup = JSON.stringify(persistable());
     try{ localStorage.removeItem(STORE_KEY); }catch(e){}
     history.replaceState(null, "", location.pathname);
-    var favourites = state.favourites;
+    var favourites = state.favourites, downloadedIds = state.downloadedIds;
     state = defaultState(); state.favourites = favourites;
+    state.downloadedIds = downloadedIds;
+    state.lastDownloadedId = downloadedIds[0] || "";
     syncAllInputs(); buildSubjects(); buildChooser(); buildExpPicker(); buildChips(); buildGallery();
     changed(); toast("Reset — fresh start");
     var undo = document.createElement("button");
@@ -801,7 +880,7 @@ function bind(){
   };
   $("share-btn").onclick = function(){
     if(!confirm("This link contains your name, roll, teacher and dates. Anyone with it can open a copy of this cover. Continue?")) return;
-    var encoded = btoa(unescape(encodeURIComponent(JSON.stringify(persistable()))))
+    var encoded = btoa(unescape(encodeURIComponent(JSON.stringify(persistable(true)))))
       .replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
     var url = location.origin+location.pathname+"#c="+encoded;
     function done(){ toast("Share link copied — it carries these exact details"); }
