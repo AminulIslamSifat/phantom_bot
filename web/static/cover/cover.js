@@ -886,6 +886,8 @@ function buildProfileSelect(){
     ? active.name+(active.roll ? " · Roll "+active.roll : "")
     : "Not saved yet";
   $("profile-delete").disabled = !active;
+  /* profile already carries name/details — don't duplicate them in Details */
+  $("student-fields").hidden = !!active;
 }
 function applyProfile(p, silent){
   if(!p) return;
