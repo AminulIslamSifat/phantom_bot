@@ -22,7 +22,7 @@ function todayISO(){
 }
 function defaultState(){
   return {
-    designId:"v50", coverType:"lab", number:"", numberLabel:"experiment",
+    designId:"v50", lastDownloadedId:"", coverType:"lab", number:"", numberLabel:"experiment",
     expDate:"", subDate:todayISO(), subjectCode:null, customMode:false,
     titleDirty:false, carried:[], teacherChoices:{}, favourites:{},
     galleryFilter:"all", galleryQuery:"", showAll:false,
@@ -300,6 +300,10 @@ function download(fmt){
     document.body.appendChild(link); link.click(); link.remove();
     setTimeout(function(){URL.revokeObjectURL(url)}, 4000);
     toast(fmt.toUpperCase()+" downloaded — "+res.name);
+    if(fmt==="pdf" && state.lastDownloadedId!==state.designId){
+      state.lastDownloadedId = state.designId;
+      buildGallery(); save();
+    }
     recordLastCover();
   }).catch(function(){
     toast("Download failed — try again");
@@ -579,7 +583,7 @@ function buildGallery(){
   if(state.galleryFilter==="all" || state.galleryFilter==="favourites"){
     list = list.slice().sort(function(a,b){
       function rank(d){
-        if(d.id===state.designId) return 0;
+        if(d.id===state.lastDownloadedId) return 0;
         var p = PINNED.indexOf(d.id);
         if(p>=0) return 1+p;
         if(state.favourites[d.id]) return 10;
